@@ -1,0 +1,102 @@
+import type { SessionResult } from "@/lib/store";
+import type { Scenario } from "@/game/scenarios";
+import { fmt, Stat } from "./ui-bits";
+
+type Row = { label: string; value: string; prev?: number | null; cur?: number | null; higherBetter?: boolean };
+
+export function metricRows(r: SessionResult, sc: Scenario, prev?: Partial<Record<keyof SessionResult, number | null>>): Row[] {
+  const rows: Row[] = [];
+  const add = (label: string, key: keyof SessionResult, f: (v: number | null) => string, higherBetter = true) => {
+    const v = r[key] as number | null;
+    if (v === null || v === undefined) return;
+    rows.push({ label, value: f(v), cur: v, prev: prev?.[key] ?? null, higherBetter });
+  };
+  if (sc.tracking) {
+    add("Tracking accuracy", "trackingAcc", fmt.pct);
+    add("Lost track", "trackLosses", (v) => fmt.num(v), false);
+    add("Median reacquire", "medianReacq", fmt.ms, false);
+  }
+  if (!sc.tracking || sc.switching) {
+    add("Accuracy", "accuracy", fmt.pct);
+    rows.push({ label: "Hits / shots", value: `${r.hits} / ${r.shots}` });
+  }
+  add("Median acquisition", "medianAcq", fmt.ms, false);
+  add("Average acquisition", "avgAcq", fmt.ms, false);
+  add("Median reaction", "medianReaction", fmt.ms, false);
+  add("Median switch time", "medianSwitch", fmt.ms, false);
+  if (!sc.tracking && !sc.tactical) {
+    add("Overshoots", "overshoots", (v) => fmt.num(v), false);
+    add("Undershoots", "undershoots", (v) => fmt.num(v), false);
+    add("Corrections", "corrections", (v) => fmt.num(v), false);
+    add("Vertical accuracy", "vAcc", fmt.pct);
+    add("Horizontal accuracy", "hAcc", fmt.pct);
+  }
+  if (sc.tactical) {
+    add("Placement error", "placementErr", fmt.deg, false);
+    add("Vertical placement error", "placementV", fmt.deg, false);
+    add("Adjustment after exposure", "adjustment", fmt.deg, false);
+    add("Headshot rate", "headshotRate", fmt.pct);
+  }
+  if (sc.id === "first-bullet") add("Rushed shots", "rushedShots", (v) => fmt.num(v), false);
+  if (sc.movement) { add("Accuracy when stopped", "stillAcc", fmt.pct); add("Shots while moving", "movingShots", (v) => fmt.num(v), false); }
+  if (sc.id === "angle-clearing") { add("Exposed (off-angle)", "exposed", (v) => fmt.num(v), false); add("Skipped angles", "skipped", (v) => fmt.num(v), false); }
+  if (sc.reactionOnClick) add("Early clicks", "earlyClicks", (v) => fmt.num(v), false);
+  if (r.expired) add("Expired / escaped", "expired", (v) => fmt.num(v), false);
+  if (r.wrongTarget) add("Wrong-target shots", "wrongTarget", (v) => fmt.num(v), false);
+  add("Mouse travel", "travelCm", (v) => `${v.toFixed(0)} cm`);
+  rows[rows.length - 1] && (rows[rows.length - 1].higherBetter = undefined);
+  return rows;
+}
+
+export function ResultsView({ r, sc, history }: { r: SessionResult; sc: Scenario; history: SessionResult[] }) {
+  const prevRuns = history.filter((h) => h.drillId === r.drillId && h.id !== r.id && h.difficulty === r.difficulty).slice(-5);
+  const prev: Partial<Record<keyof SessionResult, number | null>> = {};
+  if (prevRuns.length) {
+    for (const k of Object.keys(r) as (keyof SessionResult)[]) {
+      const vals = prevRuns.map((p) => p[k]).filter((v): v is number => typeof v === "number");
+      prev[k] = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    }
+  }
+  const rows = metricRows(r, sc, prev);
+  return (
+    <div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Score" value={r.score} hint="Summary only — read the metrics below" />
+        <Stat label="Avg FPS" value={r.avgFps.toFixed(0)} hint={`${r.droppedFrames} frame-time spikes`} />
+        <Stat label="cm / 360" value={r.cm360.toFixed(1)} hint="Profile used this session" />
+      </div>
+      <div className="mt-4 overflow-hidden rounded-md border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-surface-2 text-left">
+            <tr><th className="label-caps p-2.5">Metric</th><th className="label-caps p-2.5">This run</th><th className="label-caps p-2.5">vs last {prevRuns.length || 0} avg</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              let delta = "";
+              let tone = "text-muted-foreground";
+              if (row.prev !== null && row.prev !== undefined && row.cur !== null && row.cur !== undefined && row.higherBetter !== undefined) {
+                const d = row.cur - row.prev;
+                const better = row.higherBetter ? d > 0 : d < 0;
+                if (Math.abs(d) > 1e-6) { tone = better ? "text-success" : "text-primary"; delta = better ? "▲ improved" : "▼ worse"; }
+                else delta = "=";
+              }
+              return (
+                <tr key={row.label} className="border-t border-border">
+                  <td className="p-2.5">{row.label}</td>
+                  <td className="metric p-2.5">{row.value}</td>
+                  <td className={`p-2.5 text-xs ${tone}`}>{delta || "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {r.review.length > 0 && (
+        <div className="mt-4 panel p-4">
+          <div className="label-caps mb-2">Angle review</div>
+          <ul className="space-y-1 text-sm">{r.review.map((l, i) => <li key={i} className="metric text-xs">{l}</li>)}</ul>
+        </div>
+      )}
+    </div>
+  );
+}
