@@ -1,29 +1,27 @@
-# Welcome to your Lovable project
+# Crosshair Lab — Browser FPS Aim Trainer (Valorant-focused)
 
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+## Run
 ```
+bun install
+bun run dev   # http://localhost:8080
+```
+No account or backend: settings and history are stored in localStorage.
 
-## Built with
+## Features
+- 15 playable drills (Canvas + Pointer Lock): Microshot Precision, Passive Flow, Flick & Stop, Vertical Control, Smooth Tracking, Track Switching, Ordered Target Switch, Click Timing, Angle Switch & Return, Reaction Test, Crosshair Placement, Pre-Aim Sequence, Angle Clearing (with per-round review), First-Bullet Accuracy, Move/Stop/Shoot (WASD).
+- Real sensitivity: deg/count = yaw × sens (Valorant 0.07, CS2 0.022, OW2 0.0066) or custom cm/360. Converter, measured-360 comparison, physical DPI estimator, in-trainer 360 test. Sensitivity only changes when you press Save/Apply.
+- Easy/Medium/Hard/Custom difficulty + benchmark mode (fixed seed) for day-to-day comparison.
+- Separate metrics: accuracy, median/avg acquisition, reaction (movement onset), overshoot/undershoot, corrections, tracking time-on-target, switch & reacquire time, vertical vs horizontal accuracy, placement error, headshot rate, frame-time spikes.
+- Statistics (trends, weekly consistency, difficulty breakdown, PBs) and a rule-based coach with a daily 30–45 min plan.
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+## Limitations (honest)
+- Browsers cannot read hardware DPI; DPI is configured or estimated.
+- `movementX` is 1:1 with mouse counts only when OS acceleration is off (Chromium's `unadjustedMovement` helps).
+- Projection, FOV (Hor+ from your reference aspect) and movement physics approximate, but do not replicate, Valorant's engine. Input latency is higher than native.
+- Grip pressure and similar physical factors are not measured.
+
+## Architecture
+- `src/game/engine.ts` — rAF loop, camera, projection, hit tests, telemetry, rendering (no React re-renders during play).
+- `src/game/scenarios.ts` — drill definitions (spawn/update/hit hooks).
+- `src/lib/sens.ts` — sensitivity math. `src/lib/store.ts` — localStorage store. `src/lib/coach.ts` — coaching rules.
+- `src/routes/*` — Dashboard, Play, Library, Sensitivity, Stats, Plan, Settings.
