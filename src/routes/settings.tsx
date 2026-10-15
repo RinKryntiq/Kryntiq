@@ -1,0 +1,100 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Field, PageHeader, Section, Seg } from "@/components/ui-bits";
+import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
+
+export const Route = createFileRoute("/settings")({
+  head: () => ({
+    meta: [
+      { title: "Settings — Crosshair Lab" },
+      { name: "description", content: "Crosshair, colours, FOV, difficulty and movement settings." },
+      { property: "og:title", content: "Settings — Crosshair Lab" },
+      { property: "og:description", content: "Crosshair, colours, FOV, difficulty and movement settings." },
+    ],
+  }),
+  component: SettingsPage,
+});
+
+function Num({ v, on, step = 1, min, max }: { v: number; on: (n: number) => void; step?: number; min?: number; max?: number }) {
+  return <input className="field" type="number" step={step} min={min} max={max} value={v} onChange={(e) => { const n = Number(e.target.value); if (isFinite(n)) on(n); }} />;
+}
+
+function SettingsPage() {
+  const [s, set] = useSettings();
+  const c = s.crosshair;
+  const ch = (p: Partial<typeof c>) => set({ ...s, crosshair: { ...c, ...p } });
+  const mv = (p: Partial<typeof s.movement>) => set({ ...s, movement: { ...s.movement, ...p } });
+
+  return (
+    <div>
+      <PageHeader title="Settings" sub="Saved automatically on this device.">
+        <button className="btn btn-ghost" onClick={() => { if (confirm("Reset all settings except your sensitivity profile?")) set({ ...DEFAULT_SETTINGS, profile: s.profile }); }}>Reset defaults</button>
+      </PageHeader>
+      <div className="grid gap-6 p-6 md:p-10 xl:grid-cols-2">
+        <Section title="Crosshair">
+          <div className="flex flex-wrap items-start gap-6">
+            <div className="grid h-32 w-32 place-items-center rounded-md border border-border" style={{ background: s.bgColor }}>
+              <CrosshairPreview c={c} />
+            </div>
+            <div className="grid flex-1 gap-4 sm:grid-cols-2">
+              <Field label="Color"><input className="field h-9 p-1" type="color" value={c.color} onChange={(e) => ch({ color: e.target.value })} /></Field>
+              <Field label="Line length"><Num v={c.size} min={0} max={20} on={(n) => ch({ size: n })} /></Field>
+              <Field label="Gap"><Num v={c.gap} min={0} max={20} on={(n) => ch({ gap: n })} /></Field>
+              <Field label="Thickness"><Num v={c.thickness} min={1} max={6} on={(n) => ch({ thickness: n })} /></Field>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.dot} onChange={(e) => ch({ dot: e.target.checked })} /> Center dot</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.outline} onChange={(e) => ch({ outline: e.target.checked })} /> Outline</label>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Display">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Target color"><input className="field h-9 p-1" type="color" value={s.targetColor} onChange={(e) => set({ ...s, targetColor: e.target.value })} /></Field>
+            <Field label="Background"><input className="field h-9 p-1" type="color" value={s.bgColor} onChange={(e) => set({ ...s, bgColor: e.target.value })} /></Field>
+            <Field label="Horizontal FOV (°)" hint="Valorant 103 · CS2 106.26 (at 16:9)"><Num v={s.hFov} step={0.01} min={60} max={130} on={(n) => set({ ...s, hFov: n })} /></Field>
+            <Field label="FOV defined at aspect" hint="Wider screens get more FOV (Hor+).">
+              <select className="field" value={s.fovAspect} onChange={(e) => set({ ...s, fovAspect: Number(e.target.value) })}>
+                <option value={16 / 9}>16:9</option><option value={16 / 10}>16:10</option><option value={4 / 3}>4:3</option><option value={21 / 9}>21:9</option>
+              </select>
+            </Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.showFps} onChange={(e) => set({ ...s, showFps: e.target.checked })} /> Show FPS</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.headGuides} onChange={(e) => set({ ...s, headGuides: e.target.checked })} /> Head-height guides (tactical)</label>
+          </div>
+        </Section>
+
+        <Section title="Difficulty">
+          <Seg<Difficulty> value={s.difficulty} onChange={(d) => set({ ...s, difficulty: d })} options={[{ v: "easy", l: "Easy" }, { v: "medium", l: "Medium" }, { v: "hard", l: "Hard" }, { v: "custom", l: "Custom" }]} />
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <Field label="Custom size ×"><Num v={s.custom.size} step={0.05} min={0.3} max={3} on={(n) => set({ ...s, custom: { ...s.custom, size: n } })} /></Field>
+            <Field label="Custom speed ×"><Num v={s.custom.speed} step={0.05} min={0.3} max={3} on={(n) => set({ ...s, custom: { ...s.custom, speed: n } })} /></Field>
+            <Field label="Custom interval ×" hint="Higher = slower spawns / longer lifetimes"><Num v={s.custom.interval} step={0.05} min={0.3} max={3} on={(n) => set({ ...s, custom: { ...s.custom, interval: n } })} /></Field>
+          </div>
+        </Section>
+
+        <Section title="Movement simulation">
+          <p className="mb-4 text-xs text-muted-foreground">Used by "Move, Stop, Shoot". A simple acceleration/friction model — documented approximation, not Valorant's engine. Pressing the opposite key brakes with accel + friction.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Max speed (m/s)"><Num v={s.movement.maxSpeed} step={0.1} on={(n) => mv({ maxSpeed: n })} /></Field>
+            <Field label="Acceleration (m/s²)"><Num v={s.movement.accel} on={(n) => mv({ accel: n })} /></Field>
+            <Field label="Friction (m/s²)"><Num v={s.movement.friction} on={(n) => mv({ friction: n })} /></Field>
+            <Field label="Accurate below (fraction of max)"><Num v={s.movement.accurateFraction} step={0.05} min={0} max={1} on={(n) => mv({ accurateFraction: n })} /></Field>
+            <Field label="Spread at full speed (°)"><Num v={s.movement.moveSpread} step={0.5} on={(n) => mv({ moveSpread: n })} /></Field>
+          </div>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+function CrosshairPreview({ c }: { c: typeof DEFAULT_SETTINGS.crosshair }) {
+  const s = 2; // preview scale
+  const line = (x: number, y: number, w: number, h: number, k: string) => (
+    <div key={k} className="absolute" style={{ left: 64 + x * s, top: 64 + y * s, width: w * s, height: h * s, background: c.color, boxShadow: c.outline ? "0 0 0 1px rgba(0,0,0,.85)" : undefined }} />
+  );
+  const t = c.thickness;
+  return (
+    <div className="relative h-32 w-32">
+      {c.size > 0 && [line(-c.gap - c.size, -t / 2, c.size, t, "l"), line(c.gap, -t / 2, c.size, t, "r"), line(-t / 2, -c.gap - c.size, t, c.size, "u"), line(-t / 2, c.gap, t, c.size, "d")]}
+      {c.dot && line(-t / 2, -t / 2, t, t, "dot")}
+    </div>
+  );
+}
