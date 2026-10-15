@@ -8,3 +8,8 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Architecture rules
+- Gameplay lives in `src/game/engine.ts` (imperative Canvas + rAF) and drills in `src/game/scenarios.ts`; React only mounts/overlays — keeps gameplay free of re-renders.
+- All persistence is localStorage via `src/lib/store.ts` (useSyncExternalStore with server snapshot) — app must work offline without accounts.
+- Sensitivity math only in `src/lib/sens.ts`; never mutate the saved profile without explicit user action.
