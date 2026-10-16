@@ -82,7 +82,7 @@ const flick: Scenario = {
   create: () => {
     const classes = [[5, 14], [15, 32], [33, 60]];
     const spawn = (e: Engine) => {
-      const [a, b] = e.pick(classes);
+      const [a, b] = e.pick(classes) as [number, number];
       const d = e.rand(a, b), th = e.rng() * Math.PI * 2;
       e.spawnSphere({ yaw: e.cam.yaw + d * Math.cos(th), pitch: clamp(e.cam.pitch + d * Math.sin(th) * 0.5, -30, 30), angR: 1.1 * e.diff.size });
     };

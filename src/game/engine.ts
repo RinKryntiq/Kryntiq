@@ -14,15 +14,15 @@ export interface Target {
   kind: "sphere" | "humanoid";
   alive: boolean;
   spawnT: number;
-  ttl?: number;
-  hp?: number;
-  maxHp?: number;
-  trackable?: boolean;
+  ttl?: number | undefined;
+  hp?: number | undefined;
+  maxHp?: number | undefined;
+  trackable?: boolean | undefined;
   isStatic: boolean;
-  label?: string;
+  label?: string | undefined;
   dim?: boolean;
-  hittable?: boolean; // false = hidden (behind cover, not yet visible)
-  meta: Record<string, any>;
+  hittable?: boolean | undefined; // false = hidden (behind cover, not yet visible)
+  meta: any;
   // telemetry
   firstMoveT: number | null;
   moveAccum: number;
@@ -44,7 +44,7 @@ export interface Wall {
 }
 export interface Marker {
   pos: V3;
-  label?: string;
+  label?: string | undefined;
   active?: boolean;
 }
 
@@ -160,7 +160,7 @@ export class Engine {
   get diff() { return this.o.diff; }
   get speedNow() { return Math.hypot(this.cam.vel[0], this.cam.vel[2]); }
   rand(a: number, b: number) { return a + (b - a) * this.rng(); }
-  pick<T>(arr: T[]): T { return arr[Math.floor(this.rng() * arr.length)]; }
+  pick<T>(arr: T[]): T { return arr[Math.floor(this.rng() * arr.length)] as T; }
 
   // ---------- input / lifecycle ----------
   private onMove = (e: MouseEvent) => {
@@ -281,7 +281,7 @@ export class Engine {
   spawnHumanoid(pos: V3, o: { ttl?: number; isStatic?: boolean; hittable?: boolean; meta?: Record<string, any> } = {}): Target {
     return this.addTarget({ pos, r: 0.13, kind: "humanoid", ttl: o.ttl, isStatic: o.isStatic ?? true, hittable: o.hittable ?? true, meta: o.meta ?? {} });
   }
-  private addTarget(p: Partial<Target> & { pos: V3; r: number; kind: Target["kind"]; isStatic: boolean; meta: Record<string, any> }): Target {
+  private addTarget(p: any): Target {
     const off = this.offsetOf(p.pos);
     const t: Target = {
       id: this.nextId++, alive: true, spawnT: this.t, firstMoveT: null, moveAccum: 0, inside: false, entered: false,
@@ -606,9 +606,9 @@ export class Engine {
     type Item = { z: number; draw: () => void };
     const items: Item[] = [];
     for (const wl of this.walls) {
-      const pts = wl.p.map((p) => this.proj(p));
+      const pts = wl.p.map((p) => this.proj(p)) as ([number, number, number] | null)[];
       if (pts.some((p) => !p)) continue;
-      const pp = pts as [number, number, number][];
+      const pp = pts as [number, number, number][] as any;
       const cz = (pp[0][2] + pp[1][2] + pp[2][2] + pp[3][2]) / 4;
       items.push({
         z: cz, draw: () => {
