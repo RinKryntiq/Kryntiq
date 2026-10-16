@@ -34,7 +34,7 @@ export function Section({ title, children, aside }: { title: string; children: R
   );
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string | undefined }) {
   return (
     <label className="block">
       <span className="label-caps">{label}</span>

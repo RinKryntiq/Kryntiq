@@ -366,7 +366,7 @@ const angleClearing: Scenario = {
   description: "Four corners, one or two hold enemies. Check corners by holding your crosshair at their edge. Unchecked enemies may peek while you look elsewhere — that counts as exposure. Review shows skipped angles.",
   tips: ["Clear the closest/most dangerous angle first, one at a time.", "Every round ends with a review of checked and skipped corners."],
   create: () => {
-    let corners: any[] = [], enemies = new Set<number>(), checked: number[] = [], checkT: number[] = [], peekAt: number[] = [], round = 0, exposedRound = 0, roundEnd = -1;
+    let corners: any[] = [], enemies = new Set<number>(), checked: number[] = [], checkT: any[] = [], peekAt: any[] = [], round = 0, exposedRound = 0, roundEnd = -1;
     const newRound = (e: Engine) => {
       round++; corners = buildCorners(e, 4); enemies = new Set(); checked = []; checkT = [0, 0, 0, 0]; exposedRound = 0; roundEnd = -1;
       const n = e.rng() < 0.5 ? 1 : 2;
