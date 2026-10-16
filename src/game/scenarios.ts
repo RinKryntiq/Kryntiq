@@ -397,7 +397,7 @@ const angleClearing: Scenario = {
         corners.forEach((c, i) => {
           if (!checked.includes(i)) {
             if (e.angleTo(headSpot(c)) < 5) checkT[i] += dt; else checkT[i] = 0;
-            if (checkT[i] > 0.25) { checked.push(i); e.markers[i].active = true; if (enemies.has(i)) peek(e, i); }
+            if (checkT[i] > 0.25) { checked.push(i); e.markers[i]!.active = true; if (enemies.has(i)) peek(e, i); }
           }
           if (enemies.has(i) && e.t > peekAt[i]) peek(e, i);
         });
