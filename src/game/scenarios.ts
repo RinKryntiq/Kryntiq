@@ -82,7 +82,7 @@ const flick: Scenario = {
   create: () => {
     const classes = [[5, 14], [15, 32], [33, 60]];
     const spawn = (e: Engine) => {
-      const [a, b] = e.pick(classes);
+      const [a, b] = e.pick(classes) as [number, number];
       const d = e.rand(a, b), th = e.rng() * Math.PI * 2;
       e.spawnSphere({ yaw: e.cam.yaw + d * Math.cos(th), pitch: clamp(e.cam.pitch + d * Math.sin(th) * 0.5, -30, 30), angR: 1.1 * e.diff.size });
     };
@@ -317,7 +317,7 @@ const crosshairPlacement: Scenario = {
   description: "Enemies peek from random corners with no warning. Keep your crosshair at head height on the most likely angle. Placement error is measured at the moment an enemy becomes visible.",
   tips: ["Follow the dashed head-height guide (toggle in Settings).", "Lower placement error = less adjustment needed after exposure."],
   create: () => {
-    let corners: Corner[] = [], next = 1.2;
+    let corners: any[] = [], next = 1.2;
     return {
       init: (e) => { corners = buildCorners(e, 5); },
       update: (e, dt) => {
@@ -335,7 +335,7 @@ const preAim: Scenario = {
   description: "Corners are cleared in sequence. The highlighted corner may hold an enemy — pre-aim its edge at head height. Empty corners are cleared by holding your crosshair on them.",
   tips: ["Pre-aim the edge, not the middle of the wall.", "Enemy presence is randomised every lap."],
   create: () => {
-    let corners: Corner[] = [], idx = 0, armedAt = 0, checkT = 0, has = false, spawned = false;
+    let corners: any[] = [], idx = 0, armedAt = 0, checkT = 0, has = false, spawned = false;
     const arm = (e: Engine) => {
       if (idx >= corners.length) { corners = buildCorners(e, 5); idx = 0; }
       const c = corners[idx];
@@ -366,7 +366,7 @@ const angleClearing: Scenario = {
   description: "Four corners, one or two hold enemies. Check corners by holding your crosshair at their edge. Unchecked enemies may peek while you look elsewhere — that counts as exposure. Review shows skipped angles.",
   tips: ["Clear the closest/most dangerous angle first, one at a time.", "Every round ends with a review of checked and skipped corners."],
   create: () => {
-    let corners: Corner[] = [], enemies = new Set<number>(), checked: number[] = [], checkT: number[] = [], peekAt: number[] = [], round = 0, exposedRound = 0, roundEnd = -1;
+    let corners: any[] = [], enemies = new Set<number>(), checked: number[] = [], checkT: any[] = [], peekAt: any[] = [], round = 0, exposedRound = 0, roundEnd = -1;
     const newRound = (e: Engine) => {
       round++; corners = buildCorners(e, 4); enemies = new Set(); checked = []; checkT = [0, 0, 0, 0]; exposedRound = 0; roundEnd = -1;
       const n = e.rng() < 0.5 ? 1 : 2;
@@ -397,7 +397,7 @@ const angleClearing: Scenario = {
         corners.forEach((c, i) => {
           if (!checked.includes(i)) {
             if (e.angleTo(headSpot(c)) < 5) checkT[i] += dt; else checkT[i] = 0;
-            if (checkT[i] > 0.25) { checked.push(i); e.markers[i].active = true; if (enemies.has(i)) peek(e, i); }
+            if (checkT[i] > 0.25) { checked.push(i); e.markers[i]!.active = true; if (enemies.has(i)) peek(e, i); }
           }
           if (enemies.has(i) && e.t > peekAt[i]) peek(e, i);
         });
