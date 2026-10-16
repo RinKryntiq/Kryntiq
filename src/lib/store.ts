@@ -167,7 +167,7 @@ export function median(a: number[]): number | null {
   if (!a.length) return null;
   const s = [...a].sort((x, y) => x - y);
   const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 export function mean(a: number[]): number | null {
   return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;

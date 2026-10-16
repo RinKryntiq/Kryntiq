@@ -21,7 +21,7 @@ function Dashboard() {
   const [s] = useSettings();
   const history = useHistory();
   const recent = history.slice(-5).reverse();
-  const top = analyze(history)[0];
+  const top = analyze(history)[0]!;
   const week = history.filter((h) => h.date > Date.now() - 7 * 86400000);
   return (
     <div>

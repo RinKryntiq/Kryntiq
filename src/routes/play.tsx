@@ -24,7 +24,7 @@ function PlayPage() {
   const { drill } = Route.useSearch();
   const navigate = useNavigate();
   const [settings] = useSettings();
-  const sc = getScenario(drill ?? "flick") ?? SCENARIOS[0];
+  const sc = getScenario(drill ?? "flick") ?? SCENARIOS[0]!;
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.difficulty);
   const [duration, setDuration] = useState(sc.duration);
   const [benchmark, setBenchmark] = useState(false);

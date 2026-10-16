@@ -124,7 +124,7 @@ export class Engine {
   phase: Phase = "ready";
   countdown = 0;
   hint: string | null = null;
-  state: Record<string, any> = {};
+  state: any = {};
   lastShotT = -10;
   lastKillT: number | null = null;
   reacqPending: number | null = null;

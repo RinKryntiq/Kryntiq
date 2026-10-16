@@ -43,8 +43,8 @@ export function metricRows(r: SessionResult, sc: Scenario, prev?: Partial<Record
   if (sc.reactionOnClick) add("Early clicks", "earlyClicks", (v) => fmt.num(v), false);
   if (r.expired) add("Expired / escaped", "expired", (v) => fmt.num(v), false);
   if (r.wrongTarget) add("Wrong-target shots", "wrongTarget", (v) => fmt.num(v), false);
-  add("Mouse travel", "travelCm", (v) => `${v.toFixed(0)} cm`);
-  rows[rows.length - 1] && (rows[rows.length - 1].higherBetter = undefined);
+  add("Mouse travel", "travelCm", (v) => `${(v ?? 0).toFixed(0)} cm`);
+  const lastRow = rows[rows.length - 1]; if (lastRow) delete lastRow.higherBetter;
   return rows;
 }
 
