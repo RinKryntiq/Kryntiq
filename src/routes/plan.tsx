@@ -3,14 +3,15 @@ import { PageHeader, Section } from "@/components/ui-bits";
 import { getScenario } from "@/game/scenarios";
 import { analyze, dailyPlan } from "@/lib/coach";
 import { useHistory } from "@/lib/store";
+import { MatchCoach } from "@/components/MatchCoach";
 
 export const Route = createFileRoute("/plan")({
   head: () => ({
     meta: [
       { title: "Personal Training Plan — Crosshair Lab" },
-      { name: "description", content: "Rule-based coaching from your recorded stats and a 30–45 minute daily plan." },
+      { name: "description", content: "AI match reviews, targeted aim drills, recorded-stat insights and your daily training plan." },
       { property: "og:title", content: "Personal Training Plan — Crosshair Lab" },
-      { property: "og:description", content: "Rule-based coaching from your recorded stats and a 30–45 minute daily plan." },
+      { property: "og:description", content: "AI match reviews, targeted aim drills, recorded-stat insights and your daily training plan." },
     ],
   }),
   component: PlanPage,
@@ -23,7 +24,8 @@ function PlanPage() {
   const total = plan.reduce((a, b) => a + b.minutes, 0);
   return (
     <div>
-      <PageHeader title="Training Plan" sub="The coach only uses measurements this app records. Each insight shows the rule that triggered it." />
+      <PageHeader title="Training Plan" />
+      <MatchCoach />
       <div className="grid gap-6 p-6 md:p-10 xl:grid-cols-[1fr_420px]">
         <Section title="Coach insights">
           <div className="space-y-3">
