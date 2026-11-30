@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+
+export function Button({ variant = "ghost", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" }) {
+  return <button type="button" className={`btn btn-${variant} ${className}`} {...props} />;
+}
 
 export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (

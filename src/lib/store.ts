@@ -18,7 +18,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  profile: { game: "valorant", sens: 0.189, dpi: 1600, customCm360: 34.4 },
+  profile: { game: "valorant", sens: 0.15, dpi: 1600, customCm360: 34.4 },
   hFov: 103,
   fovAspect: 16 / 9,
   crosshair: { color: "#38f2a1", size: 5, gap: 3, thickness: 2, dot: false, outline: true },

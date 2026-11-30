@@ -52,3 +52,26 @@ export function convertSens(
 export function profileLabel(p: SensProfile) {
   return p.game === "custom" ? "Custom" : GAMES[p.game].name;
 }
+
+export const PSA_ROUNDS = 6;
+export const PSA_TEST_SECONDS = 30;
+export type PsaChoice = "lower" | "higher" | "equal";
+export interface SensBracket { low: number; high: number }
+
+export function startBracket(base: number): SensBracket {
+  if (!Number.isFinite(base) || base <= 0) throw new Error("Sensitivity must be positive.");
+  return { low: 0, high: base * 2 };
+}
+
+export function bracketCandidates(b: SensBracket) {
+  const width = b.high - b.low;
+  return { lower: b.low + width / 4, higher: b.high - width / 4, midpoint: b.low + width / 2 };
+}
+
+/** Keep the preferred half; a tie keeps the central half. No profile writes. */
+export function narrowBracket(b: SensBracket, choice: PsaChoice): SensBracket {
+  const c = bracketCandidates(b);
+  if (choice === "lower") return { low: b.low, high: c.midpoint };
+  if (choice === "higher") return { low: c.midpoint, high: b.high };
+  return { low: c.lower, high: c.higher };
+}

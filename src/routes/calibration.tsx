@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Field, PageHeader, Section, Seg, Stat } from "@/components/ui-bits";
 import { cm360, convertSens, degPerCount, edpi, GAMES, type GameId } from "@/lib/sens";
 import { useSettings } from "@/lib/store";
+import { SensitivityFinder } from "@/components/SensitivityFinder";
 
 export const Route = createFileRoute("/calibration")({
   head: () => ({
@@ -11,6 +12,8 @@ export const Route = createFileRoute("/calibration")({
       { name: "description", content: "Match Valorant and CS2 sensitivity by cm/360, convert between games and measure your mouse." },
       { property: "og:title", content: "Sensitivity Calibration — Crosshair Lab" },
       { property: "og:description", content: "Match Valorant and CS2 sensitivity by cm/360, convert between games and measure your mouse." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: CalibrationPage,
@@ -25,7 +28,7 @@ function CalibrationPage() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(s.profile);
   const valid = draft.dpi > 0 && (draft.game === "custom" ? draft.customCm360 > 0 : draft.sens > 0);
 
-  const [conv, setConv] = useState({ from: "valorant" as RealGame, sens: 0.189, dpi: 1600, to: "cs2" as RealGame, toDpi: 1600 });
+  const [conv, setConv] = useState({ from: "valorant" as RealGame, sens: 0.15, dpi: 1600, to: "cs2" as RealGame, toDpi: 1600 });
   const converted = convertSens(conv.from, conv.sens, conv.dpi, conv.to, conv.toDpi);
   const [measured, setMeasured] = useState("");
   const expected = valid ? cm360(draft) : 0;
@@ -34,6 +37,7 @@ function CalibrationPage() {
   return (
     <div>
       <PageHeader title="Sensitivity" sub="Configured values are what you type. Calculated values come from documented engine formulas. Measured values come from you. The app never changes your sensitivity unless you press Save or Apply." />
+      <SensitivityFinder />
       <div className="grid gap-6 p-6 md:p-10 xl:grid-cols-2">
         <Section title="Profile">
           <div className="space-y-4">

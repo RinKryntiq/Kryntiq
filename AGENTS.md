@@ -13,5 +13,6 @@
 - Gameplay lives in `src/game/engine.ts` (imperative Canvas + rAF) and drills in `src/game/scenarios.ts`; React only mounts/overlays — keeps gameplay free of re-renders.
 - All persistence is localStorage via `src/lib/store.ts` (useSyncExternalStore with server snapshot) — app must work offline without accounts.
 - Sensitivity math only in `src/lib/sens.ts`; never mutate the saved profile without explicit user action.
+- PSA comparisons use the existing Canvas engine with fixed benchmark conditions and temporary settings; return results to the finder without saving ordinary history so experimental sensitivities do not pollute coaching evidence.
 - Match coaching uses a validated public POST server function and AI Gateway Responses; only explicitly submitted notes and selected local training evidence leave the device, so offline gameplay and account-free use remain unchanged.
 - Match-coach input/output schemas and evidence projection live in `src/lib/match-coach.ts`; validate recommended drill IDs and cited sessions before rendering to prevent nonexistent drills or invented evidence references.

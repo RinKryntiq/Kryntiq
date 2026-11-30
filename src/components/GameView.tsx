@@ -12,9 +12,10 @@ interface Props {
   duration: number;
   benchmark: boolean;
   onExit: () => void;
+  onComplete?: (result: SessionResult) => void;
 }
 
-export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit }: Props) {
+export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit, onComplete }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -40,11 +41,14 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
         }
         if (fpsRef.current) fpsRef.current.textContent = `${Math.round(h.fps)} FPS`;
       },
-      onEnd: (r) => { saveSession(r); setResult(r); },
+      onEnd: (r) => {
+        if (onComplete) onComplete(r);
+        else { saveSession(r); setResult(r); }
+      },
     });
     engineRef.current = e;
     return () => { e.destroy(); engineRef.current = null; };
-  }, [runKey, scenario, settings, difficulty, duration, benchmark]);
+  }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete]);
 
   const start = () => engineRef.current?.lock();
   const restart = () => { setResult(null); setRunKey((k) => k + 1); };
