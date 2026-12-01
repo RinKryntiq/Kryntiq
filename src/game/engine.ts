@@ -108,6 +108,10 @@ function mulberry32(a: number) {
   };
 }
 
+import { Sfx } from "./feedback";
+
+type Fx = { x: number; y: number; vx: number; vy: number; life: number; max: number };
+
 export class Engine {
   canvas: HTMLCanvasElement;
   g: CanvasRenderingContext2D;
@@ -142,11 +146,16 @@ export class Engine {
   private fpsAcc: number[] = [];
   private destroyed = false;
   private ended = false;
+  private sfx: Sfx;
+  private streak = 0;
+  private hitmark = 0; private hitHead = false;
+  private fx: Fx[] = [];
 
   constructor(canvas: HTMLCanvasElement, o: EngineOpts) {
     this.canvas = canvas;
     this.g = canvas.getContext("2d", { alpha: false, desynchronized: true }) as CanvasRenderingContext2D;
     this.o = o;
+    this.sfx = new Sfx(o.settings.feedback);
     this.deg = degPerCount(o.settings.profile);
     this.rng = mulberry32(o.seed);
     this.impl = o.scenario.create();
@@ -229,10 +238,12 @@ export class Engine {
     window.removeEventListener("blur", this.onBlur);
     document.removeEventListener("visibilitychange", this.onBlur);
     window.removeEventListener("resize", this.onResize);
+    this.sfx.destroy();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
 
   async lock() {
+    this.sfx.unlock();
     try {
       // unadjustedMovement bypasses OS pointer acceleration where supported (Chromium)
       const anyCanvas = this.canvas as any;
@@ -253,6 +264,7 @@ export class Engine {
     this.m = newMetrics(); this.t = 0; this.state = {}; this.hint = null;
     this.cam = { pos: [0, EYE, 0], yaw: 0, pitch: 0, vel: [0, 0, 0] };
     this.lastKillT = null; this.reacqPending = null; this.ended = false; this.fpsAcc = [];
+    this.streak = 0; this.hitmark = 0; this.fx = [];
     this.rng = mulberry32(this.o.seed);
     this.impl = this.o.scenario.create();
     this.impl.init(this);
@@ -391,12 +403,15 @@ export class Engine {
       m.corrections += t.corrections;
     }
     t.alive = false;
+    this.feedbackHit(t, part === "head" && t.kind === "humanoid");
     this.impl.onHit?.(this, t, part);
   }
 
   private registerMiss() {
     const m = this.m;
     m.misses++;
+    this.streak = 0;
+    this.sfx.miss();
     let near: Target | null = null, nd = Infinity;
     for (const t of this.targets) {
       if (!t.alive || t.hittable === false) continue;
@@ -417,6 +432,51 @@ export class Engine {
 
   kill(t: Target) { t.alive = false; }
 
+  private feedbackHit(t: Target, head: boolean) {
+    const fb = this.o.settings.feedback;
+    this.streak++;
+    this.sfx.hit(this.streak, head);
+    if (fb.hitmarkers) { this.hitmark = 0.14; this.hitHead = head; }
+    if (fb.particles) {
+      const pc = this.proj(t.pos);
+      if (pc) {
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 260, life = 0.25 + Math.random() * 0.2;
+          this.fx.push({ x: pc[0], y: pc[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life, max: life });
+        }
+        if (this.fx.length > 300) this.fx.splice(0, this.fx.length - 300);
+      }
+    }
+  }
+
+  private drawFx(dt: number) {
+    const g = this.g;
+    if (this.fx.length) {
+      g.fillStyle = this.o.settings.targetColor;
+      for (const p of this.fx) {
+        p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
+        g.globalAlpha = Math.max(0, p.life / p.max);
+        g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      }
+      g.globalAlpha = 1;
+      this.fx = this.fx.filter((p) => p.life > 0);
+    }
+    if (this.hitmark > 0) {
+      this.hitmark -= dt;
+      const cx = this.w / 2, cy = this.h / 2, a = Math.max(0, this.hitmark / 0.14);
+      g.globalAlpha = a;
+      g.strokeStyle = this.hitHead ? "#ffd166" : "#ffffff";
+      g.lineWidth = 2;
+      g.beginPath();
+      const i = 7, o = 13;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        g.moveTo(cx + sx * i, cy + sy * i); g.lineTo(cx + sx * o, cy + sy * o);
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+
   // ---------- main loop ----------
   private loop = (now: number) => {
     if (this.destroyed) return;
@@ -433,6 +493,7 @@ export class Engine {
       this.step(dt);
     }
     this.render();
+    this.drawFx(dt);
     this.hudT += dt;
     if (this.hudT > 0.1) {
       this.hudT = 0;
@@ -486,7 +547,7 @@ export class Engine {
           if (this.reacqPending !== null) { this.m.reacq.push((this.t - this.reacqPending) * 1000); this.reacqPending = null; }
           if (t.hp !== undefined) {
             t.hp -= dt;
-            if (t.hp <= 0) { t.alive = false; this.m.hits++; this.impl.onTrackKill?.(this, t); }
+            if (t.hp <= 0) { t.alive = false; this.m.hits++; this.feedbackHit(t, false); this.impl.onTrackKill?.(this, t); }
           }
         }
         if (t.onTarget && !inside) this.m.trackLosses++;

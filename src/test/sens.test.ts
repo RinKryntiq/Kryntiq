@@ -38,3 +38,11 @@ describe("PSA sensitivity math", () => {
     for (const base of [0, -1, Infinity, NaN]) expect(() => startBracket(base)).toThrow();
   });
 });
+import { streakPitch } from "@/game/feedback";
+describe("streakPitch", () => {
+  it("starts at 1, rises a semitone per hit, caps at an octave", () => {
+    expect(streakPitch(1)).toBe(1);
+    expect(streakPitch(2)).toBeCloseTo(Math.pow(2, 1 / 12));
+    expect(streakPitch(50)).toBeCloseTo(2);
+  });
+});

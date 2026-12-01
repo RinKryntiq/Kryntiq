@@ -16,3 +16,4 @@
 - PSA comparisons use the existing Canvas engine with fixed benchmark conditions and temporary settings; return results to the finder without saving ordinary history so experimental sensitivities do not pollute coaching evidence.
 - Match coaching uses a validated public POST server function and AI Gateway Responses; only explicitly submitted notes and selected local training evidence leave the device, so offline gameplay and account-free use remain unchanged.
 - Match-coach input/output schemas and evidence projection live in `src/lib/match-coach.ts`; validate recommended drill IDs and cited sessions before rendering to prevent nonexistent drills or invented evidence references.
+- Hit feedback (audio/hitmarkers/particles) lives in `src/game/feedback.ts` as synthesized Web Audio, unlocked on the pointer-lock click — no audio assets, works offline.

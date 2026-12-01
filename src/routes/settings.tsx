@@ -22,6 +22,7 @@ function SettingsPage() {
   const [s, set] = useSettings();
   const c = s.crosshair;
   const ch = (p: Partial<typeof c>) => set({ ...s, crosshair: { ...c, ...p } });
+  const fb = (p: Partial<typeof s.feedback>) => set({ ...s, feedback: { ...s.feedback, ...p } });
   const mv = (p: Partial<typeof s.movement>) => set({ ...s, movement: { ...s.movement, ...p } });
 
   return (
@@ -58,6 +59,22 @@ function SettingsPage() {
             </Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.showFps} onChange={(e) => set({ ...s, showFps: e.target.checked })} /> Show FPS</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.headGuides} onChange={(e) => set({ ...s, headGuides: e.target.checked })} /> Head-height guides (tactical)</label>
+          </div>
+        </Section>
+
+        <Section title="Hit feedback">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.sound} onChange={(e) => fb({ sound: e.target.checked })} /> Hit sounds</label>
+            <Field label="Sound style">
+              <select className="field" value={s.feedback.profile} onChange={(e) => fb({ profile: e.target.value as typeof s.feedback.profile })}>
+                <option value="ping">Ping</option><option value="pop">Pop</option><option value="click">Click</option><option value="bell">Bell</option>
+              </select>
+            </Field>
+            <Field label={`Volume ${Math.round(s.feedback.volume * 100)}%`}><input type="range" min={0} max={1} step={0.05} value={s.feedback.volume} onChange={(e) => fb({ volume: Number(e.target.value) })} /></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.streakPitch} onChange={(e) => fb({ streakPitch: e.target.checked })} /> Rising pitch on hit streaks</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.missSound} onChange={(e) => fb({ missSound: e.target.checked })} /> Miss sound</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.hitmarkers} onChange={(e) => fb({ hitmarkers: e.target.checked })} /> Hitmarkers</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.particles} onChange={(e) => fb({ particles: e.target.checked })} /> Target break particles</label>
           </div>
         </Section>
 

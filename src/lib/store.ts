@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { SensProfile } from "./sens";
+import type { FeedbackSettings } from "@/game/feedback";
 
 export type Difficulty = "easy" | "medium" | "hard" | "custom";
 
@@ -15,6 +16,7 @@ export interface Settings {
   showFps: boolean;
   headGuides: boolean;
   movement: { maxSpeed: number; accel: number; friction: number; accurateFraction: number; moveSpread: number };
+  feedback: FeedbackSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showFps: true,
   headGuides: true,
   movement: { maxSpeed: 5.4, accel: 45, friction: 30, accurateFraction: 0.25, moveSpread: 4 },
+  feedback: { sound: true, volume: 0.5, profile: "ping", missSound: false, streakPitch: true, hitmarkers: true, particles: true },
 };
 
 export interface SessionResult {
