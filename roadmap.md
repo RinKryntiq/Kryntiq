@@ -4,6 +4,6 @@
 - [x] Test validation, grounding data, and the real recommendation flow.
 
 # PSA sensitivity finder
-- [ ] Add six paired comparison rounds with temporary 30-second tests.
-- [ ] Show live calculated sensitivity metrics and an explicit Apply action.
-- [ ] Verify bracket math, profile isolation, and the playable comparison flow.
+- [x] Add six paired comparison rounds with temporary 30-second tests.
+- [x] Show live calculated sensitivity metrics and an explicit Apply action.
+- [x] Verify bracket math, profile isolation, and the playable comparison flow.
