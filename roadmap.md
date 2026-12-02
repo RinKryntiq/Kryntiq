@@ -7,3 +7,9 @@
 - [x] Add six paired comparison rounds with temporary 30-second tests.
 - [x] Show live calculated sensitivity metrics and an explicit Apply action.
 - [x] Verify bracket math, profile isolation, and the playable comparison flow.
+
+# Valorant combat mechanics
+- [x] Import static primary crosshair codes with preview and explicit Apply.
+- [x] Add movement key overlay and measured simulation release/shot timing.
+- [x] Add configurable Vandal/Phantom tap-reset guides and rushed-shot spread.
+- [x] Test parsing, timing, persistence and playable flows.

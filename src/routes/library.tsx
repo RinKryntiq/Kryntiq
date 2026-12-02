@@ -9,6 +9,8 @@ export const Route = createFileRoute("/library")({
       { name: "description", content: "Precision, flicking, tracking, switching, reaction and Valorant tactical drills." },
       { property: "og:title", content: "Training Library — Crosshair Lab" },
       { property: "og:description", content: "Precision, flicking, tracking, switching, reaction and Valorant tactical drills." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: LibraryPage,

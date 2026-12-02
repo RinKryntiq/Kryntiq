@@ -12,6 +12,8 @@ export const Route = createFileRoute("/plan")({
       { name: "description", content: "AI match reviews, targeted aim drills, recorded-stat insights and your daily training plan." },
       { property: "og:title", content: "Personal Training Plan — Crosshair Lab" },
       { property: "og:description", content: "AI match reviews, targeted aim drills, recorded-stat insights and your daily training plan." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: PlanPage,

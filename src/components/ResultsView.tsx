@@ -37,8 +37,16 @@ export function metricRows(r: SessionResult, sc: Scenario, prev?: Partial<Record
     add("Adjustment after exposure", "adjustment", fmt.deg, false);
     add("Headshot rate", "headshotRate", fmt.pct);
   }
-  if (sc.id === "first-bullet") add("Rushed shots", "rushedShots", (v) => fmt.num(v), false);
-  if (sc.movement) { add("Accuracy when stopped", "stillAcc", fmt.pct); add("Shots while moving", "movingShots", (v) => fmt.num(v), false); }
+  if (sc.id === "first-bullet") {
+    add("Rushed shots", "rushedShots", (v) => fmt.num(v), false);
+    if (r.tapWeapon && r.tapResetMs) rows.push({ label: "Training tap reset", value: `${r.tapWeapon} · ${r.tapResetMs} ms` });
+  }
+  if (sc.movement) {
+    add("Accuracy when stopped", "stillAcc", fmt.pct); add("Shots while moving", "movingShots", (v) => fmt.num(v), false);
+    add("Release → accurate (simulation)", "medianStopMs", fmt.ms, false);
+    add("Release → first accurate shot", "medianReleaseShotMs", fmt.ms);
+    const timingRow = rows[rows.length - 1]; if (timingRow?.label === "Release → first accurate shot") delete timingRow.higherBetter;
+  }
   if (sc.id === "angle-clearing") { add("Exposed (off-angle)", "exposed", (v) => fmt.num(v), false); add("Skipped angles", "skipped", (v) => fmt.num(v), false); }
   if (sc.reactionOnClick) add("Early clicks", "earlyClicks", (v) => fmt.num(v), false);
   if (r.expired) add("Expired / escaped", "expired", (v) => fmt.num(v), false);

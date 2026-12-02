@@ -12,6 +12,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Playable aim drills, real cm/360 sensitivity matching, progress stats and a personal coach." },
       { property: "og:title", content: "Crosshair Lab — Valorant Aim Trainer" },
       { property: "og:description", content: "Playable aim drills, real cm/360 sensitivity matching, progress stats and a personal coach." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Dashboard,

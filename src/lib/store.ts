@@ -1,6 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { SensProfile } from "./sens";
 import type { FeedbackSettings } from "@/game/feedback";
+import type { CrosshairSettings } from "./crosshair";
+import type { TapWeapon } from "@/game/combat";
 
 export type Difficulty = "easy" | "medium" | "hard" | "custom";
 
@@ -8,7 +10,7 @@ export interface Settings {
   profile: SensProfile;
   hFov: number;
   fovAspect: number; // aspect ratio the hFOV is defined at (Hor+ scaling)
-  crosshair: { color: string; size: number; gap: number; thickness: number; dot: boolean; outline: boolean };
+  crosshair: CrosshairSettings;
   targetColor: string;
   bgColor: string;
   difficulty: Difficulty;
@@ -17,6 +19,7 @@ export interface Settings {
   headGuides: boolean;
   movement: { maxSpeed: number; accel: number; friction: number; accurateFraction: number; moveSpread: number };
   feedback: FeedbackSettings;
+  combat: { weapon: TapWeapon; resetMs: number; tapGuide: boolean; movementGuide: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   headGuides: true,
   movement: { maxSpeed: 5.4, accel: 45, friction: 30, accurateFraction: 0.25, moveSpread: 4 },
   feedback: { sound: true, volume: 0.5, profile: "ping", missSound: false, streakPitch: true, hitmarkers: true, particles: true },
+  combat: { weapon: "vandal", resetMs: 400, tapGuide: true, movementGuide: true },
 };
 
 export interface SessionResult {
@@ -74,6 +78,10 @@ export interface SessionResult {
   droppedFrames: number;
   cm360: number;
   review: string[];
+  medianStopMs?: number | null;
+  medianReleaseShotMs?: number | null;
+  tapResetMs?: number;
+  tapWeapon?: TapWeapon;
 }
 
 // ---- tiny localStorage-backed store (hydration safe via server snapshot) ----

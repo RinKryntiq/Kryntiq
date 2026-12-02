@@ -1,4 +1,5 @@
 import { EYE, type Engine, type Target, type V3, dirFromAngles, vec } from "./engine";
+import { movementAccurate, tapRemainingMs } from "./combat";
 
 export type Category = "Precision" | "Flicking" | "Tracking" | "Switching" | "Timing" | "Reaction" | "Tactical";
 
@@ -414,7 +415,7 @@ const angleClearing: Scenario = {
 
 const firstBullet: Scenario = {
   id: "first-bullet", name: "First-Bullet Accuracy", category: "Tactical", tactical: true, skill: "Accurate single taps", duration: 60, accuracyWeight: 2.5,
-  description: "Humanoid targets at varied range. Shots fired within 0.4 s of the previous shot get heavy spread (simulated recovery) — tap, don't spray.",
+  description: "Humanoid targets at varied range. Taps before your configured Vandal/Phantom training reset get heavy simulated spread — tap, don't spray.",
   tips: ["Aim for the head; headshot rate is tracked separately.", "Rushed shots (inside recovery) are counted."],
   create: () => {
     const spawn = (e: Engine) => {
@@ -425,8 +426,8 @@ const firstBullet: Scenario = {
     };
     return {
       init: (e) => { e.floor = true; spawn(e); },
-      beforeShot: (e) => { if (e.t - e.lastShotT < 0.4) e.m.rushedShots++; return false; },
-      spread: (e) => (e.t - e.lastShotT < 0.4 ? 2.5 : 0),
+      beforeShot: (e) => { if (tapRemainingMs(e.t, e.lastShotT, e.o.settings.combat.resetMs) > 0) e.m.rushedShots++; return false; },
+      spread: (e) => (tapRemainingMs(e.t, e.lastShotT, e.o.settings.combat.resetMs) > 0 ? 2.5 : 0),
       onHit: (e) => spawn(e),
     };
   },
@@ -446,7 +447,7 @@ const movement: Scenario = {
       init: (e) => { e.floor = true; spawn(e); spawn(e); },
       spread: (e) => {
         const mv = e.o.settings.movement, frac = e.speedNow / mv.maxSpeed;
-        return frac > mv.accurateFraction ? mv.moveSpread * frac : 0;
+        return movementAccurate(e.speedNow, mv.maxSpeed, mv.accurateFraction) ? 0 : mv.moveSpread * frac;
       },
       onHit: (e) => spawn(e),
     };

@@ -15,6 +15,8 @@ export const Route = createFileRoute("/play")({
       { name: "description", content: "Start a pointer-locked aim training drill with your real sensitivity." },
       { property: "og:title", content: "Play a Drill — Crosshair Lab" },
       { property: "og:description", content: "Start a pointer-locked aim training drill with your real sensitivity." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: PlayPage,

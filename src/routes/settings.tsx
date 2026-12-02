@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Field, PageHeader, Section, Seg } from "@/components/ui-bits";
 import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
+import { CrosshairCanvas, CrosshairImporter } from "@/components/CrosshairImporter";
+import { TAP_PRESETS, type TapWeapon } from "@/game/combat";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -9,6 +11,8 @@ export const Route = createFileRoute("/settings")({
       { name: "description", content: "Crosshair, colours, FOV, difficulty and movement settings." },
       { property: "og:title", content: "Settings — Crosshair Lab" },
       { property: "og:description", content: "Crosshair, colours, FOV, difficulty and movement settings." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: SettingsPage,
@@ -34,7 +38,7 @@ function SettingsPage() {
         <Section title="Crosshair">
           <div className="flex flex-wrap items-start gap-6">
             <div className="grid h-32 w-32 place-items-center rounded-md border border-border" style={{ background: s.bgColor }}>
-              <CrosshairPreview c={c} />
+              <CrosshairCanvas crosshair={c} />
             </div>
             <div className="grid flex-1 gap-4 sm:grid-cols-2">
               <Field label="Color"><input className="field h-9 p-1" type="color" value={c.color} onChange={(e) => ch({ color: e.target.value })} /></Field>
@@ -43,8 +47,12 @@ function SettingsPage() {
               <Field label="Thickness"><Num v={c.thickness} min={1} max={6} on={(n) => ch({ thickness: n })} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.dot} onChange={(e) => ch({ dot: e.target.checked })} /> Center dot</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.outline} onChange={(e) => ch({ outline: e.target.checked })} /> Outline</label>
+              <Field label="Line opacity"><Num v={c.opacity ?? 1} min={0} max={1} step={0.05} on={(n) => ch({ opacity: Math.max(0, Math.min(1, n)) })} /></Field>
+              <Field label="Dot size"><Num v={c.dotSize ?? c.thickness} min={0} max={10} on={(n) => ch({ dotSize: Math.max(0, Math.min(10, n)) })} /></Field>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(c.outer?.size ?? 0) > 0} onChange={(e) => ch({ outer: { size: e.target.checked ? 2 : 0, gap: c.outer?.gap ?? 10, thickness: c.outer?.thickness ?? 2, opacity: c.outer?.opacity ?? 0.35 } })} /> Outer lines</label>
             </div>
           </div>
+          <CrosshairImporter onApply={(crosshair) => set({ ...s, crosshair })} />
         </Section>
 
         <Section title="Display">
@@ -87,31 +95,31 @@ function SettingsPage() {
           </div>
         </Section>
 
+        <Section title="Valorant tap cadence">
+          <p className="mb-4 text-xs text-muted-foreground">Training approximations, not official Vandal/Phantom recoil timings. Applied to First-Bullet Accuracy; early taps add simulated spread. No full-auto recoil pattern is simulated.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Weapon training preset">
+              <select className="field" value={s.combat.weapon} onChange={(e) => { const weapon = e.target.value as TapWeapon; set({ ...s, combat: { ...s.combat, weapon, resetMs: TAP_PRESETS[weapon] } }); }}>
+                <option value="vandal">Vandal · 400 ms</option><option value="phantom">Phantom · 350 ms</option>
+              </select>
+            </Field>
+            <Field label="Tap reset (ms)"><Num v={s.combat.resetMs} min={100} max={1500} step={10} on={(n) => set({ ...s, combat: { ...s.combat, resetMs: Math.max(100, Math.min(1500, n)) } })} /></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.combat.tapGuide} onChange={(e) => set({ ...s, combat: { ...s.combat, tapGuide: e.target.checked } })} /> Tap reset guide</label>
+          </div>
+        </Section>
+
         <Section title="Movement simulation">
           <p className="mb-4 text-xs text-muted-foreground">Used by "Move, Stop, Shoot". A simple acceleration/friction model — documented approximation, not Valorant's engine. Pressing the opposite key brakes with accel + friction.</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Max speed (m/s)"><Num v={s.movement.maxSpeed} step={0.1} on={(n) => mv({ maxSpeed: n })} /></Field>
-            <Field label="Acceleration (m/s²)"><Num v={s.movement.accel} on={(n) => mv({ accel: n })} /></Field>
-            <Field label="Friction (m/s²)"><Num v={s.movement.friction} on={(n) => mv({ friction: n })} /></Field>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={s.combat.movementGuide} onChange={(e) => set({ ...s, combat: { ...s.combat, movementGuide: e.target.checked } })} /> Movement keys and stop-timing guide</label>
+            <Field label="Max speed (m/s)"><Num v={s.movement.maxSpeed} min={0.1} step={0.1} on={(n) => mv({ maxSpeed: Math.max(0.1, n) })} /></Field>
+            <Field label="Acceleration (m/s²)"><Num v={s.movement.accel} min={1} on={(n) => mv({ accel: Math.max(1, n) })} /></Field>
+            <Field label="Friction (m/s²)"><Num v={s.movement.friction} min={1} on={(n) => mv({ friction: Math.max(1, n) })} /></Field>
             <Field label="Accurate below (fraction of max)"><Num v={s.movement.accurateFraction} step={0.05} min={0} max={1} on={(n) => mv({ accurateFraction: n })} /></Field>
             <Field label="Spread at full speed (°)"><Num v={s.movement.moveSpread} step={0.5} on={(n) => mv({ moveSpread: n })} /></Field>
           </div>
         </Section>
       </div>
-    </div>
-  );
-}
-
-function CrosshairPreview({ c }: { c: typeof DEFAULT_SETTINGS.crosshair }) {
-  const s = 2; // preview scale
-  const line = (x: number, y: number, w: number, h: number, k: string) => (
-    <div key={k} className="absolute" style={{ left: 64 + x * s, top: 64 + y * s, width: w * s, height: h * s, background: c.color, boxShadow: c.outline ? "0 0 0 1px rgba(0,0,0,.85)" : undefined }} />
-  );
-  const t = c.thickness;
-  return (
-    <div className="relative h-32 w-32">
-      {c.size > 0 && [line(-c.gap - c.size, -t / 2, c.size, t, "l"), line(c.gap, -t / 2, c.size, t, "r"), line(-t / 2, -c.gap - c.size, t, c.size, "u"), line(-t / 2, c.gap, t, c.size, "d")]}
-      {c.dot && line(-t / 2, -t / 2, t, t, "dot")}
     </div>
   );
 }

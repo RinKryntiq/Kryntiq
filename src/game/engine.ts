@@ -1,6 +1,8 @@
 import { degPerCount } from "@/lib/sens";
 import { median, mean, type Settings, type SessionResult, type Difficulty } from "@/lib/store";
 import type { Scenario, ScenarioImpl } from "./scenarios";
+import { drawCrosshair } from "@/lib/crosshair";
+import { movementAccurate, StopTiming, tapRemainingMs } from "./combat";
 
 export type V3 = [number, number, number];
 export const D2R = Math.PI / 180;
@@ -150,11 +152,18 @@ export class Engine {
   private streak = 0;
   private hitmark = 0; private hitHead = false;
   private fx: Fx[] = [];
+  private stopTiming = new StopTiming();
+  private hudColors: { foreground: string; muted: string; success: string; primary: string; surface: string };
 
   constructor(canvas: HTMLCanvasElement, o: EngineOpts) {
     this.canvas = canvas;
     this.g = canvas.getContext("2d", { alpha: false, desynchronized: true }) as CanvasRenderingContext2D;
     this.o = o;
+    const css = getComputedStyle(document.documentElement);
+    this.hudColors = {
+      foreground: css.getPropertyValue("--foreground").trim(), muted: css.getPropertyValue("--muted-foreground").trim(),
+      success: css.getPropertyValue("--success").trim(), primary: css.getPropertyValue("--primary").trim(), surface: css.getPropertyValue("--surface-2").trim(),
+    };
     this.sfx = new Sfx(o.settings.feedback);
     this.deg = degPerCount(o.settings.profile);
     this.rng = mulberry32(o.seed);
@@ -191,11 +200,19 @@ export class Engine {
     if (e.button === 0 && this.phase === "play") this.shoot();
   };
   private onKey = (e: KeyboardEvent) => {
+    if (document.pointerLockElement !== this.canvas) return;
     const k = e.code;
     if (e.type === "keydown") {
-      if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(k)) this.keys.add(k);
+      if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(k)) {
+        e.preventDefault();
+        if (!this.keys.has(k) && this.speedNow === 0) this.stopTiming.clear();
+        this.keys.add(k);
+      }
       if (k === "KeyR" && document.pointerLockElement === this.canvas) this.restart();
-    } else this.keys.delete(k);
+    } else {
+      if (this.keys.has(k) && this.phase === "play" && this.o.scenario.movement) this.stopTiming.release(this.t);
+      this.keys.delete(k);
+    }
   };
   private onLockChange = () => {
     const locked = document.pointerLockElement === this.canvas;
@@ -206,12 +223,14 @@ export class Engine {
       }
     } else if (this.phase === "play" || this.phase === "countdown") {
       this.keys.clear();
+      this.stopTiming.clear();
       this.setPhase("paused");
     }
   };
   private onBlur = () => {
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.keys.clear();
+    this.stopTiming.clear();
     if (this.phase === "play" || this.phase === "countdown") this.setPhase("paused");
   };
   private onResize = () => this.resize();
@@ -265,6 +284,7 @@ export class Engine {
     this.cam = { pos: [0, EYE, 0], yaw: 0, pitch: 0, vel: [0, 0, 0] };
     this.lastKillT = null; this.reacqPending = null; this.ended = false; this.fpsAcc = [];
     this.streak = 0; this.hitmark = 0; this.fx = [];
+    this.lastShotT = -10; this.stopTiming = new StopTiming(); this.keys.clear();
     this.rng = mulberry32(this.o.seed);
     this.impl = this.o.scenario.create();
     this.impl.init(this);
@@ -346,8 +366,12 @@ export class Engine {
 
   private shoot() {
     if (this.impl.beforeShot && this.impl.beforeShot(this)) return;
-    const moving = this.speedNow > this.o.settings.movement.maxSpeed * this.o.settings.movement.accurateFraction;
-    if (this.o.scenario.movement) { if (moving) this.m.movingShots++; else this.m.stillShots++; }
+    const mv = this.o.settings.movement;
+    const moving = !movementAccurate(this.speedNow, mv.maxSpeed, mv.accurateFraction);
+    if (this.o.scenario.movement) {
+      this.stopTiming.shot(this.t, !moving);
+      if (moving) this.m.movingShots++; else this.m.stillShots++;
+    }
     this.m.shots++;
     const dir = this.rayDir();
     this.lastShotT = this.t;
@@ -515,7 +539,11 @@ export class Engine {
     // decaying recent movement vector for over/undershoot classification
     this.recentMove = [this.recentMove[0] * 0.8 + fm[0], this.recentMove[1] * 0.8 + fm[1]];
 
-    if (this.o.scenario.movement) this.moveStep(dt);
+    if (this.o.scenario.movement) {
+      this.moveStep(dt);
+      const mv = this.o.settings.movement;
+      this.stopTiming.update(this.t, movementAccurate(this.speedNow, mv.maxSpeed, mv.accurateFraction));
+    }
 
     let anyActiveTrack = false, onActive = false;
     for (const t of this.targets) {
@@ -627,6 +655,8 @@ export class Engine {
       travelCm, avgFps: 1000 / avgFt, droppedFrames: dropped,
       cm360: (360 / this.deg / this.o.settings.profile.dpi) * 2.54,
       review: this.review.slice(-20),
+      ...(sc.movement ? { medianStopMs: median(this.stopTiming.stops), medianReleaseShotMs: median(this.stopTiming.shots) } : {}),
+      ...(sc.id === "first-bullet" ? { tapResetMs: this.o.settings.combat.resetMs, tapWeapon: this.o.settings.combat.weapon } : {}),
     };
   }
 
@@ -710,11 +740,38 @@ export class Engine {
 
     if (this.o.scenario.movement) {
       const frac = Math.min(1, this.speedNow / s.movement.maxSpeed);
-      const ok = frac <= s.movement.accurateFraction;
-      g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(w / 2 - 80, h - 40, 160, 6);
-      g.fillStyle = ok ? "rgba(56,242,161,0.9)" : "rgba(255,70,85,0.9)"; g.fillRect(w / 2 - 80, h - 40, 160 * frac, 6);
+      const ok = movementAccurate(this.speedNow, s.movement.maxSpeed, s.movement.accurateFraction);
+      const col = this.hudColors;
+      g.fillStyle = col.surface; g.fillRect(w / 2 - 80, h - 80, 160, 6);
+      g.fillStyle = ok ? col.success : col.primary; g.fillRect(w / 2 - 80, h - 80, 160 * frac, 6);
+      g.fillStyle = col.foreground; g.fillRect(w / 2 - 80 + s.movement.accurateFraction * 160, h - 82, 1, 10);
       g.font = "500 11px 'JetBrains Mono', monospace"; g.textAlign = "center";
-      g.fillText(ok ? "ACCURATE" : "MOVING — INACCURATE", w / 2, h - 48);
+      g.fillStyle = ok ? col.success : col.primary;
+      g.fillText(ok ? "ACCURATE" : "MOVING — INACCURATE", w / 2, h - 92);
+      if (s.combat.movementGuide) {
+        ["KeyW", "KeyA", "KeyS", "KeyD"].forEach((key, i) => {
+          const x = w / 2 - 74 + i * 38;
+          g.fillStyle = this.keys.has(key) ? col.success : col.surface; g.fillRect(x, h - 136, 32, 28);
+          g.fillStyle = this.keys.has(key) ? col.surface : col.foreground; g.fillText(key.slice(3), x + 16, h - 118);
+        });
+        const timing = this.stopTiming;
+        g.fillStyle = col.foreground;
+        g.fillText(`Release → accurate: ${timing.lastStopMs === null ? "—" : Math.round(timing.lastStopMs) + " ms"}`, w / 2, h - 52);
+        g.fillText(`Release → shot: ${timing.lastShotMs === null ? "—" : Math.round(timing.lastShotMs) + " ms"}`, w / 2, h - 34);
+        g.fillStyle = col.muted; g.fillText(`SIMULATION · <${Math.round(s.movement.accurateFraction * 100)}% speed · frame timing`, w / 2, h - 16);
+      }
+    }
+
+    if (this.o.scenario.id === "first-bullet" && s.combat.tapGuide) {
+      const remaining = tapRemainingMs(this.t, this.lastShotT, s.combat.resetMs);
+      const col = this.hudColors, bw = Math.min(220, w - 40);
+      g.fillStyle = col.surface; g.fillRect((w - bw) / 2, h - 48, bw, 6);
+      g.fillStyle = remaining > 0 ? col.primary : col.success;
+      g.fillRect((w - bw) / 2, h - 48, bw * (1 - remaining / s.combat.resetMs), 6);
+      g.font = "500 12px 'JetBrains Mono', monospace"; g.textAlign = "center";
+      g.fillText(remaining > 0 ? `RESET ${Math.ceil(remaining)} ms` : "READY TO TAP", w / 2, h - 60);
+      g.fillStyle = col.muted;
+      g.fillText(`${s.combat.weapon.toUpperCase()} · ${s.combat.resetMs} ms · training preset`, w / 2, h - 22);
     }
 
     if (this.hint) {
@@ -764,21 +821,7 @@ export class Engine {
   }
 
   private drawCrosshair() {
-    const g = this.g, c = this.o.settings.crosshair;
-    const cx = Math.round(this.w / 2), cy = Math.round(this.h / 2);
-    const th = c.thickness, gap = c.gap, sz = c.size;
-    const rects: [number, number, number, number][] = [];
-    if (sz > 0) {
-      rects.push([cx - gap - sz, cy - th / 2, sz, th], [cx + gap, cy - th / 2, sz, th]);
-      rects.push([cx - th / 2, cy - gap - sz, th, sz], [cx - th / 2, cy + gap, th, sz]);
-    }
-    if (c.dot) rects.push([cx - th / 2, cy - th / 2, th, th]);
-    if (c.outline) {
-      g.fillStyle = "rgba(0,0,0,0.85)";
-      for (const r of rects) g.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2);
-    }
-    g.fillStyle = c.color;
-    for (const r of rects) g.fillRect(r[0], r[1], r[2], r[3]);
+    drawCrosshair(this.g, this.o.settings.crosshair, Math.round(this.w / 2), Math.round(this.h / 2));
   }
 }
 

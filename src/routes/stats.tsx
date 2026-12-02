@@ -12,6 +12,8 @@ export const Route = createFileRoute("/stats")({
       { name: "description", content: "Accuracy, acquisition, reaction and tracking trends with personal bests." },
       { property: "og:title", content: "Statistics & Progress — Crosshair Lab" },
       { property: "og:description", content: "Accuracy, acquisition, reaction and tracking trends with personal bests." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: StatsPage,
