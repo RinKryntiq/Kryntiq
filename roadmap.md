@@ -13,3 +13,7 @@
 - [x] Add movement key overlay and measured simulation release/shot timing.
 - [x] Add configurable Vandal/Phantom tap-reset guides and rushed-shot spread.
 - [x] Test parsing, timing, persistence and playable flows.
+
+# Post-session analytics
+- [x] Record shot dispersion and flick paths per session (newest 50 sessions keep detail).
+- [x] Show dispersion map with bias and flick path review on results.

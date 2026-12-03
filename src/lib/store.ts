@@ -3,6 +3,7 @@ import type { SensProfile } from "./sens";
 import type { FeedbackSettings } from "@/game/feedback";
 import type { CrosshairSettings } from "./crosshair";
 import type { TapWeapon } from "@/game/combat";
+import { DETAIL_SESSIONS, type PathPoint, type ShotPoint } from "@/game/analytics";
 
 export type Difficulty = "easy" | "medium" | "hard" | "custom";
 
@@ -82,6 +83,8 @@ export interface SessionResult {
   medianReleaseShotMs?: number | null;
   tapResetMs?: number;
   tapWeapon?: TapWeapon;
+  shotMap?: ShotPoint[];
+  flickPaths?: PathPoint[][];
 }
 
 // ---- tiny localStorage-backed store (hydration safe via server snapshot) ----
@@ -153,7 +156,13 @@ export function useHistory(): SessionResult[] {
 
 export function saveSession(r: SessionResult) {
   const h = read(HISTORY_KEY, EMPTY);
-  write(HISTORY_KEY, [...h, r].slice(-2000));
+  const all = [...h, r].slice(-2000);
+  const cut = all.length - DETAIL_SESSIONS;
+  write(HISTORY_KEY, all.map((s, i) => {
+    if (i >= cut || (!s.shotMap && !s.flickPaths)) return s;
+    const { shotMap: _a, flickPaths: _b, ...rest } = s;
+    return rest;
+  }));
 }
 
 export function clearHistory() {

@@ -1,6 +1,7 @@
 import type { SessionResult } from "@/lib/store";
 import type { Scenario } from "@/game/scenarios";
 import { fmt, Stat } from "./ui-bits";
+import { ShotAnalytics } from "./ShotAnalytics";
 
 type Row = { label: string; value: string; prev?: number | null; cur?: number | null; higherBetter?: boolean };
 
@@ -99,6 +100,7 @@ export function ResultsView({ r, sc, history }: { r: SessionResult; sc: Scenario
           </tbody>
         </table>
       </div>
+      <ShotAnalytics r={r} />
       {r.review.length > 0 && (
         <div className="mt-4 panel p-4">
           <div className="label-caps mb-2">Angle review</div>

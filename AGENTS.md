@@ -19,3 +19,4 @@
 - Hit feedback (audio/hitmarkers/particles) lives in `src/game/feedback.ts` as synthesized Web Audio, unlocked on the pointer-lock click — no audio assets, works offline.
 - Static crosshair parsing and shared Canvas rendering live in `src/lib/crosshair.ts`; only explicit Apply replaces the saved crosshair so malformed codes cannot mutate settings.
 - Combat timing helpers live in `src/game/combat.ts`; engine HUD and drill spread use the same timing/accuracy rules to avoid contradictory feedback, with reset presets explicitly marked as training approximations.
+- Shot dispersion/flick-path capture lives in `src/game/analytics.ts` (coords in target radii); only the newest sessions keep detail arrays to stay inside localStorage limits.

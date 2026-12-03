@@ -1,3 +1,4 @@
+import { downsample, shotPoint, MAX_PATHS, MAX_SHOTS, type PathPoint, type ShotPoint } from "./analytics";
 import { degPerCount } from "@/lib/sens";
 import { median, mean, type Settings, type SessionResult, type Difficulty } from "@/lib/store";
 import type { Scenario, ScenarioImpl } from "./scenarios";
@@ -125,6 +126,9 @@ export class Engine {
   walls: Wall[] = [];
   markers: Marker[] = [];
   review: string[] = [];
+  shotMap: ShotPoint[] = [];
+  flickPaths: PathPoint[][] = [];
+  private livePaths = new Map<number, PathPoint[]>();
   m = newMetrics();
   t = 0;
   phase: Phase = "ready";
@@ -279,7 +283,7 @@ export class Engine {
   }
 
   restart() {
-    this.targets = []; this.walls = []; this.markers = []; this.review = [];
+    this.targets = []; this.walls = []; this.markers = []; this.review = []; this.shotMap = []; this.flickPaths = []; this.livePaths.clear();
     this.m = newMetrics(); this.t = 0; this.state = {}; this.hint = null;
     this.cam = { pos: [0, EYE, 0], yaw: 0, pitch: 0, vel: [0, 0, 0] };
     this.lastKillT = null; this.reacqPending = null; this.ended = false; this.fpsAcc = [];
@@ -396,8 +400,33 @@ export class Engine {
       this.m.wrongTarget++;
       best = null;
     }
+    this.recordShot(best?.t ?? null);
     if (best) this.registerHit(best.t, best.part, moving);
     else this.registerMiss();
+  }
+
+  /** Crosshair position relative to target centre, in target radii. */
+  private relAim(t: Target): PathPoint {
+    const [ox, oy] = this.offsetOf(t.pos);
+    const r = this.angRadius(t) || 1;
+    return [-ox / r, -oy / r];
+  }
+
+  private recordShot(hitT: Target | null) {
+    if (this.shotMap.length >= MAX_SHOTS) return;
+    let t = hitT;
+    if (!t || t.kind === "humanoid") {
+      let nd = Infinity; t = null;
+      for (const c of this.targets) {
+        if (!c.alive || c.hittable === false || c.kind === "humanoid") continue;
+        const a = this.angleTo(c.pos) / (this.angRadius(c) || 1);
+        if (a < nd) { nd = a; t = c; }
+      }
+    }
+    if (!t) return;
+    const [x, y] = this.relAim(t);
+    const p = shotPoint(x, y, !!hitT && hitT === t);
+    if (p) this.shotMap.push(p);
   }
 
   private classify(t: Target) {
@@ -426,6 +455,12 @@ export class Engine {
       if (t.exits > 0) m.overshoots++;
       m.corrections += t.corrections;
     }
+    const live = this.livePaths.get(t.id);
+    if (live && live.length > 2 && t.isStatic && this.flickPaths.length < MAX_PATHS) {
+      live.push(this.relAim(t));
+      this.flickPaths.push(downsample(live));
+    }
+    this.livePaths.delete(t.id);
     t.alive = false;
     this.feedbackHit(t, part === "head" && t.kind === "humanoid");
     this.impl.onHit?.(this, t, part);
@@ -552,6 +587,11 @@ export class Engine {
         t.alive = false; this.m.expired++; this.impl.onExpire?.(this, t); continue;
       }
       if (t.hittable === false) continue;
+      if (t.isStatic && t.kind !== "humanoid" && this.flickPaths.length < MAX_PATHS) {
+        const lp = this.livePaths.get(t.id) ?? [];
+        if (lp.length < 600) lp.push(this.relAim(t));
+        this.livePaths.set(t.id, lp);
+      }
       t.travelDeg += fmMag;
       if (t.firstMoveT === null) {
         t.moveAccum += fmMag;
@@ -655,6 +695,8 @@ export class Engine {
       travelCm, avgFps: 1000 / avgFt, droppedFrames: dropped,
       cm360: (360 / this.deg / this.o.settings.profile.dpi) * 2.54,
       review: this.review.slice(-20),
+      ...(this.shotMap.length ? { shotMap: this.shotMap.slice() } : {}),
+      ...(this.flickPaths.length ? { flickPaths: this.flickPaths.slice() } : {}),
       ...(sc.movement ? { medianStopMs: median(this.stopTiming.stops), medianReleaseShotMs: median(this.stopTiming.shots) } : {}),
       ...(sc.id === "first-bullet" ? { tapResetMs: this.o.settings.combat.resetMs, tapWeapon: this.o.settings.combat.weapon } : {}),
     };
