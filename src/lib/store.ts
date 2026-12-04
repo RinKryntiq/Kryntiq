@@ -85,6 +85,11 @@ export interface SessionResult {
   tapWeapon?: TapWeapon;
   shotMap?: ShotPoint[];
   flickPaths?: PathPoint[][];
+  routineRunId?: string;
+  routineId?: string;
+  routineName?: string;
+  routineIndex?: number;
+  routineTotal?: number;
 }
 
 // ---- tiny localStorage-backed store (hydration safe via server snapshot) ----

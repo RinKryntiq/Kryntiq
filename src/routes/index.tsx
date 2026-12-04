@@ -4,6 +4,7 @@ import { getScenario, SCENARIOS } from "@/game/scenarios";
 import { analyze } from "@/lib/coach";
 import { cm360, edpi, profileLabel } from "@/lib/sens";
 import { mean, useHistory, useSettings } from "@/lib/store";
+import { formatRoutineTime, PRE_RANKED_WARMUP, routineSeconds } from "@/lib/routines";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -28,7 +29,10 @@ function Dashboard() {
   return (
     <div>
       <PageHeader title="Dashboard" sub="Accurate, repeatable mouse control first. Scores second.">
-        <Link to="/play" search={{ drill: "flick" }} className="btn btn-primary">Quick start</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/routines" className="btn btn-primary">Start routine</Link>
+          <Link to="/play" search={{ drill: "flick" }} className="btn btn-ghost">Single drill</Link>
+        </div>
       </PageHeader>
       <div className="space-y-6 p-6 md:p-10">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -37,6 +41,15 @@ function Dashboard() {
           <Stat label="cm / 360" value={cm360(s.profile).toFixed(2)} hint="Calculated" />
           <Stat label="This week" value={`${week.length} sessions`} hint={`Avg accuracy ${fmt.pct(mean(week.filter((w) => w.shots).map((w) => w.accuracy)))}`} />
         </div>
+        <Section title="10-Min Pre-Ranked Warmup" aside={<span className="chip chip-accent">{formatRoutineTime(routineSeconds(PRE_RANKED_WARMUP))}</span>}>
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <div>
+              <p className="text-sm text-muted-foreground">2 min Smooth Tracking → 3 min Microshot Precision → 3 min Angle Clearing → 2 min Move, Stop, Shoot</p>
+              <p className="mt-2 text-xs text-muted-foreground">Automatic transitions · Aggregate scorecard · Social-ready PNG export</p>
+            </div>
+            <Link to="/routines" className="btn btn-primary shrink-0">Open warmup</Link>
+          </div>
+        </Section>
         <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
           <Section title="Core drills">
             <div className="grid gap-3 sm:grid-cols-2">

@@ -9,7 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
-import { BarChart3, Crosshair, Gauge, LayoutGrid, Library, Settings, Target } from "lucide-react";
+import { BarChart3, Crosshair, Gauge, LayoutGrid, Library, ListOrdered, Settings, Target } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -88,6 +88,7 @@ function RootShell({ children }: { children: ReactNode }) {
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutGrid },
   { to: "/play", label: "Play", icon: Crosshair },
+  { to: "/routines", label: "Routines", icon: ListOrdered },
   { to: "/library", label: "Training Library", icon: Library },
   { to: "/calibration", label: "Sensitivity", icon: Gauge },
   { to: "/stats", label: "Statistics", icon: BarChart3 },

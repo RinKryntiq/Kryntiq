@@ -26,7 +26,7 @@ function PlanPage() {
   const total = plan.reduce((a, b) => a + b.minutes, 0);
   return (
     <div>
-      <PageHeader title="Training Plan" />
+      <PageHeader title="Training Plan"><Link to="/routines" className="btn btn-primary">Open routine playlists</Link></PageHeader>
       <MatchCoach />
       <div className="grid gap-6 p-6 md:p-10 xl:grid-cols-[1fr_420px]">
         <Section title="Coach insights">

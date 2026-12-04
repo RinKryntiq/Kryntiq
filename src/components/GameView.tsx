@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Engine, type Phase } from "@/game/engine";
 import type { Scenario } from "@/game/scenarios";
@@ -13,9 +13,13 @@ interface Props {
   benchmark: boolean;
   onExit: () => void;
   onComplete?: (result: SessionResult) => void;
+  onSessionSaved?: (result: SessionResult) => void;
+  sessionMeta?: Partial<SessionResult>;
+  contextLabel?: string;
+  resultActions?: (restart: () => void) => ReactNode;
 }
 
-export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit, onComplete }: Props) {
+export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit, onComplete, onSessionSaved, sessionMeta, contextLabel, resultActions }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -42,13 +46,14 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
         if (fpsRef.current) fpsRef.current.textContent = `${Math.round(h.fps)} FPS`;
       },
       onEnd: (r) => {
-        if (onComplete) onComplete(r);
-        else { saveSession(r); setResult(r); }
+        const finished = sessionMeta ? { ...r, ...sessionMeta } : r;
+        if (onComplete) onComplete(finished);
+        else { saveSession(finished); setResult(finished); onSessionSaved?.(finished); }
       },
     });
     engineRef.current = e;
     return () => { e.destroy(); engineRef.current = null; };
-  }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete]);
+  }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete, onSessionSaved, sessionMeta]);
 
   const start = () => engineRef.current?.lock();
   const restart = () => { setResult(null); setRunKey((k) => k + 1); };
@@ -70,6 +75,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
       {(phase === "ready" || phase === "paused") && (
         <div className="game-overlay absolute inset-0 grid place-items-center p-6">
           <div className="panel w-full max-w-md p-6 text-center">
+            {contextLabel && <div className="label-caps mb-2 text-primary">{contextLabel}</div>}
             <div className="label-caps">{scenario.category} · {benchmark ? "Benchmark" : difficulty}</div>
             <h2 className="mt-1 text-2xl font-bold uppercase">{phase === "paused" ? "Paused" : scenario.name}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{scenario.description}</p>
@@ -90,13 +96,16 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
       {phase === "ended" && result && (
         <div className="game-overlay absolute inset-0 overflow-y-auto p-6">
           <div className="mx-auto max-w-3xl">
+            {contextLabel && <div className="label-caps mb-2 text-primary">{contextLabel}</div>}
             <div className="label-caps">Session complete · {benchmark ? "Benchmark" : difficulty}</div>
             <h2 className="mb-4 text-3xl font-bold uppercase">{scenario.name}</h2>
             <ResultsView r={result} sc={scenario} history={history} />
             <div className="mt-6 flex flex-wrap gap-2">
-              <button className="btn btn-primary" onClick={restart}>Play again</button>
-              <Link to="/stats" className="btn btn-ghost">Statistics</Link>
-              <button className="btn btn-ghost" onClick={onExit}>Back</button>
+              {resultActions ? resultActions(restart) : <>
+                <button className="btn btn-primary" onClick={restart}>Play again</button>
+                <Link to="/stats" className="btn btn-ghost">Statistics</Link>
+                <button className="btn btn-ghost" onClick={onExit}>Back</button>
+              </>}
             </div>
           </div>
         </div>

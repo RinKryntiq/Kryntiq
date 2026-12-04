@@ -14,6 +14,7 @@ import { Route as CalibrationRouteImport } from './routes/calibration'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as PlanRouteImport } from './routes/plan'
 import { Route as PlayRouteImport } from './routes/play'
+import { Route as RoutinesRouteImport } from './routes/routines'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StatsRouteImport } from './routes/stats'
 
@@ -42,6 +43,11 @@ const PlayRoute = PlayRouteImport.update({
   path: '/play',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RoutinesRoute = RoutinesRouteImport.update({
+  id: '/routines',
+  path: '/routines',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/library': typeof LibraryRoute
   '/plan': typeof PlanRoute
   '/play': typeof PlayRoute
+  '/routines': typeof RoutinesRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
 }
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/library': typeof LibraryRoute
   '/plan': typeof PlanRoute
   '/play': typeof PlayRoute
+  '/routines': typeof RoutinesRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
 }
@@ -78,6 +86,7 @@ export interface FileRoutesById {
   '/library': typeof LibraryRoute
   '/plan': typeof PlanRoute
   '/play': typeof PlayRoute
+  '/routines': typeof RoutinesRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
 }
@@ -89,6 +98,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/plan'
     | '/play'
+    | '/routines'
     | '/settings'
     | '/stats'
   fileRoutesByTo: FileRoutesByTo
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/plan'
     | '/play'
+    | '/routines'
     | '/settings'
     | '/stats'
   id:
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/plan'
     | '/play'
+    | '/routines'
     | '/settings'
     | '/stats'
   fileRoutesById: FileRoutesById
@@ -117,6 +129,7 @@ export interface RootRouteChildren {
   LibraryRoute: typeof LibraryRoute
   PlanRoute: typeof PlanRoute
   PlayRoute: typeof PlayRoute
+  RoutinesRoute: typeof RoutinesRoute
   SettingsRoute: typeof SettingsRoute
   StatsRoute: typeof StatsRoute
 }
@@ -158,6 +171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/routines': {
+      id: '/routines'
+      path: '/routines'
+      fullPath: '/routines'
+      preLoaderRoute: typeof RoutinesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -181,6 +201,7 @@ const rootRouteChildren: RootRouteChildren = {
   LibraryRoute: LibraryRoute,
   PlanRoute: PlanRoute,
   PlayRoute: PlayRoute,
+  RoutinesRoute: RoutinesRoute,
   SettingsRoute: SettingsRoute,
   StatsRoute: StatsRoute,
 }
