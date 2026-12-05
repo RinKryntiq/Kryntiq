@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adaptiveDifficulty, getRoutine, PRE_RANKED_WARMUP, routineSeconds, routineShareText, summarizeRoutine } from "@/lib/routines";
+import { getScenario } from "@/game/scenarios";
 import type { SessionResult } from "@/lib/store";
 
 function result(overrides: Partial<SessionResult>): SessionResult {
@@ -60,5 +61,34 @@ describe("routine playlists", () => {
     expect(text).toContain("Accuracy 80%");
     expect(text).toContain("Median reaction 240 ms");
     expect(text).toContain("eDPI 240.0");
+  });
+
+  it("builds every routine from known drills with positive durations", () => {
+    for (const id of ["warmup", "adaptive", "foundation", "advanced", "elite", "daily"] as const) {
+      const routine = getRoutine(id, []);
+      expect(routine.id === id || id === "daily").toBe(true);
+      for (const step of routine.steps) {
+        expect(getScenario(step.drillId)).toBeDefined();
+        expect(step.duration).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("summarizes a complete four-drill run end to end", () => {
+    const results = PRE_RANKED_WARMUP.steps.map((item, index) =>
+      result({ drillId: item.drillId, duration: item.duration, score: 100 * (index + 1), shots: 10, hits: 5 + index, medianReaction: 200 + index * 10 }),
+    );
+    const summary = summarizeRoutine(PRE_RANKED_WARMUP, results);
+    expect(summary.completed).toBe(4);
+    expect(summary.score).toBe(1000);
+    expect(summary.totalSeconds).toBe(routineSeconds(PRE_RANKED_WARMUP));
+    expect(summary.accuracy).toBeCloseTo(26 / 40);
+    expect(routineShareText(PRE_RANKED_WARMUP, results, 240)).toContain("4/4 drills");
+  });
+
+  it("reports partial runs honestly", () => {
+    const summary = summarizeRoutine(PRE_RANKED_WARMUP, [result({})]);
+    expect(summary.completed).toBe(1);
+    expect(summary.medianReaction).toBeNull();
   });
 });

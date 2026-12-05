@@ -19,8 +19,8 @@
 - [x] Show dispersion map with bias and flick path review on results.
 
 # Training flow and routine playlists
-- [ ] Add the specified 10-minute warmup: 2 min Smooth Tracking, 3 min Microshot Precision, 3 min Angle Clearing, 2 min Move, Stop, Shoot.
-- [ ] Add adaptive and other rank-targeted one-click routine playlists.
-- [ ] Advance drills automatically with saved progress and a final aggregate scorecard.
-- [ ] Export a Discord/social-ready card with score, accuracy, median reaction time and current eDPI.
-- [ ] Test routine selection, summary math and the complete playable flow.
+- [x] Add the specified 10-minute warmup: 2 min Smooth Tracking, 3 min Microshot Precision, 3 min Angle Clearing, 2 min Move, Stop, Shoot.
+- [x] Add adaptive and other rank-targeted one-click routine playlists.
+- [x] Advance drills automatically with saved progress and a final aggregate scorecard.
+- [x] Export a Discord/social-ready card with score, accuracy, median reaction time and current eDPI.
+- [x] Test routine selection, summary math and the complete playable flow.
