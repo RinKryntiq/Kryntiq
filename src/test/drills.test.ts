@@ -1,6 +1,6 @@
 // Headless integration tests: the real Engine and scenarios, stepped by hand with exact aiming.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Engine, EYE, R2D, type V3 } from "@/game/engine";
+import { Engine, EYE, R2D, type EngineOpts, type V3 } from "@/game/engine";
 import { getScenario } from "@/game/scenarios";
 import { DEFAULT_SETTINGS, type SessionResult } from "@/lib/store";
 
@@ -32,7 +32,7 @@ afterEach(() => {
   Reflect.deleteProperty(document, "exitPointerLock");
 });
 
-function make(id: string, seed = 7, settings = DEFAULT_SETTINGS) {
+function make(id: string, seed = 7, settings = DEFAULT_SETTINGS, extra: Partial<EngineOpts> = {}) {
   const e = new Engine(canvas, {
     settings,
     scenario: getScenario(id)!,
@@ -44,6 +44,7 @@ function make(id: string, seed = 7, settings = DEFAULT_SETTINGS) {
     onPhase: () => {},
     onHud: () => {},
     onEnd: () => {},
+    ...extra,
   });
   engines.push(e);
   e.phase = "play";
@@ -291,5 +292,34 @@ describe("Engine sound hooks", () => {
     shoot(strafe); // kills the bot
     expect(shot).toHaveBeenCalledTimes(2);
     expect(kill).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Weapon viewmodel hook", () => {
+  it("notifies the viewmodel once per shot, hit or miss", () => {
+    let shots = 0;
+    const e = make("burst-reset", 7, DEFAULT_SETTINGS, { onShot: () => shots++ });
+    const dummy = alive(e)[0]!;
+    dummy.pos = [0, EYE, -10];
+    aimAt(e, dummy.pos);
+    shoot(e);
+    e.cam.yaw += 40;
+    (e as unknown as { basis(): void }).basis();
+    shoot(e);
+    expect(shots).toBe(2);
+  });
+
+  it("uses the gunshot that matches the chosen skin", async () => {
+    const { Sfx } = await import("@/game/feedback");
+    const seen: string[] = [];
+    vi.spyOn(Sfx.prototype, "shot").mockImplementation(function (this: {
+      s: { shotSound: string };
+    }) {
+      seen.push(this.s.shotSound);
+    });
+    const settings = { ...DEFAULT_SETTINGS, viewmodel: { enabled: true, skin: "aurora" } };
+    const e = make("burst-reset", 7, settings);
+    shoot(e);
+    expect(seen).toEqual(["plasma"]);
   });
 });

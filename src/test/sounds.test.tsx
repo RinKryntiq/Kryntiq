@@ -89,11 +89,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("gunshot and kill sounds", () => {
-  it("are silent by default so existing behaviour is unchanged", () => {
-    const s = made(DEFAULT_SETTINGS.feedback);
+  it("are silent when turned off, and the kill sound is off by default", () => {
+    const s = made(fb({ shotSound: "off", killSound: "off" }));
     s.shot();
     s.kill();
     expect(counts.osc + counts.noise).toBe(0);
+    expect(DEFAULT_SETTINGS.feedback.killSound).toBe("off");
+  });
+
+  it("have the plasma and snap styles for skins", () => {
+    const layers = (shotSound: "plasma" | "snap") => {
+      counts.osc = 0;
+      counts.noise = 0;
+      made(fb({ shotSound })).shot();
+      return [counts.osc, counts.noise];
+    };
+    expect(layers("plasma")).toEqual([1, 1]);
+    expect(layers("snap")).toEqual([2, 1]);
+  });
+
+  it("treats an unresolved 'skin' setting as the rifle sound instead of staying silent", () => {
+    made(fb({ shotSound: "skin" })).shot();
+    expect(counts.osc + counts.noise).toBe(2);
   });
 
   it("play a layered built-in sound when enabled", () => {

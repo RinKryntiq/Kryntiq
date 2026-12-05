@@ -2,7 +2,7 @@
 import { loadSound, type SoundSlot } from "@/lib/custom-sounds";
 
 export type SoundProfile = "ping" | "pop" | "bell" | "click";
-export type ShotSound = "off" | "rifle" | "crisp" | "deep" | "custom";
+export type ShotSound = "off" | "skin" | "rifle" | "crisp" | "deep" | "plasma" | "snap" | "custom";
 export type KillSound = "off" | "stinger" | "custom";
 /** Longest a custom file is allowed to play, so a long clip can't mask the next shot. */
 export const CUSTOM_MAX_SECONDS: Record<SoundSlot, number> = { shot: 1.5, kill: 4 };
@@ -116,7 +116,9 @@ export class Sfx {
     const mode = this.s.shotSound;
     if (mode === "off" || !this.ctx) return;
     if (mode === "custom" && this.playCustom("shot")) return;
-    switch (mode === "custom" ? "rifle" : mode) {
+    switch (mode === "custom" || mode === "skin" ? "rifle" : mode) {
+      case "plasma": this.tone(1200, 0.16, "sawtooth", 0.28, 200); this.noise(0.08, 0.3, 2000); break;
+      case "snap": this.noise(0.035, 0.5, 4500); this.tone(3000, 0.045, "square", 0.14, 900); this.tone(110, 0.1, "sine", 0.5, 50); break;
       case "crisp": this.noise(0.07, 0.45, 3000); this.tone(1800, 0.05, "square", 0.12, 400); break;
       case "deep": this.noise(0.2, 0.5, 300); this.tone(90, 0.22, "sine", 0.8, 40); break;
       default: this.noise(0.12, 0.5, 800); this.tone(140, 0.12, "sine", 0.7, 50); break;

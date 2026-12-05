@@ -88,6 +88,8 @@ export interface EngineOpts {
   onPhase: (p: Phase) => void;
   onHud: (h: { time: number; hits: number; shots: number; acc: number; fps: number; extra: string }) => void;
   onEnd: (r: SessionResult) => void;
+  /** Fired for every shot (after the gunshot sound), e.g. to animate the first-person weapon. */
+  onShot?: () => void;
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -112,6 +114,7 @@ function mulberry32(a: number) {
 }
 
 import { Sfx } from "./feedback";
+import { resolveShotSound } from "./viewmodel/skins";
 
 type Fx = { x: number; y: number; vx: number; vy: number; life: number; max: number };
 
@@ -168,7 +171,7 @@ export class Engine {
       foreground: css.getPropertyValue("--foreground").trim(), muted: css.getPropertyValue("--muted-foreground").trim(),
       success: css.getPropertyValue("--success").trim(), primary: css.getPropertyValue("--primary").trim(), surface: css.getPropertyValue("--surface-2").trim(),
     };
-    this.sfx = new Sfx(o.settings.feedback);
+    this.sfx = new Sfx({ ...o.settings.feedback, shotSound: resolveShotSound(o.settings) });
     this.deg = degPerCount(o.settings.profile);
     this.rng = mulberry32(o.seed);
     this.impl = o.scenario.create();
@@ -378,6 +381,7 @@ export class Engine {
     }
     this.m.shots++;
     this.sfx.shot();
+    this.o.onShot?.();
     const dir = this.rayDir();
     this.lastShotT = this.t;
     const o = this.cam.pos;

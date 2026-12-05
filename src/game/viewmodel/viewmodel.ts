@@ -1,0 +1,232 @@
+// Renders the first-person hand + weapon on its own transparent WebGL canvas, layered over the
+// 2D game canvas. three.js is only loaded (dynamic import) when the viewmodel is enabled.
+import * as THREE from "three";
+import { bobOffset, inspectPose, INSPECT_SECONDS, RecoilSpring, Sway } from "./anim";
+import { buildViewmodel, type ViewmodelParts } from "./model";
+import { getSkin, type ViewmodelWeapon } from "./skins";
+
+export interface ViewmodelState {
+  yaw: number; // camera yaw/pitch in degrees
+  pitch: number;
+  speed: number; // 0..1 fraction of max move speed
+  visible: boolean;
+}
+
+export interface ViewmodelOptions {
+  skin: string;
+  weapon: ViewmodelWeapon;
+  getState?: () => ViewmodelState;
+  /** Settings preview: slowly turns the weapon and ignores camera input. */
+  preview?: boolean;
+}
+
+const BASE = { x: 0.25, y: -0.24, z: -0.52 };
+const SCALE = 0.8; // keeps the weapon out of the way of the targets
+
+export class Viewmodel {
+  static supported(): boolean {
+    if (typeof document === "undefined") return false;
+    try {
+      const c = document.createElement("canvas");
+      return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Returns null (instead of throwing) when WebGL is unavailable, so the game still works. */
+  static create(canvas: HTMLCanvasElement, opts: ViewmodelOptions): Viewmodel | null {
+    if (!Viewmodel.supported()) return null;
+    try {
+      return new Viewmodel(canvas, opts);
+    } catch {
+      return null;
+    }
+  }
+
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
+  private parts!: ViewmodelParts;
+  private flash: THREE.Group;
+  private flashLight = new THREE.PointLight(0xffc46b, 0, 3);
+  private flashTex: THREE.CanvasTexture | null = null;
+  private spring = new RecoilSpring();
+  private sway = new Sway();
+  private raf = 0;
+  private last = 0;
+  private time = 0;
+  private flashT = 0;
+  private inspectT = -1;
+  private lastYaw: number | null = null;
+  private lastPitch = 0;
+  private w = 0;
+  private h = 0;
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private o: ViewmodelOptions,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      powerPreference: "low-power",
+    });
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.scene.add(this.camera);
+    this.camera.add(new THREE.HemisphereLight(0xdfe9ff, 0x445066, 1.5));
+    const key = new THREE.DirectionalLight(0xffffff, 3);
+    key.position.set(1.5, 2.5, 1);
+    const rim = new THREE.DirectionalLight(0x8fb8ff, 1.6);
+    rim.position.set(-2, 0.5, -1);
+    this.camera.add(key, rim);
+
+    this.flash = this.makeFlash();
+    this.build();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private makeFlash() {
+    const group = new THREE.Group();
+    let map: THREE.CanvasTexture | null = null;
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    if (g) {
+      const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,230,1)");
+      grad.addColorStop(0.4, "rgba(255,190,90,0.85)");
+      grad.addColorStop(1, "rgba(255,120,30,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+      map = new THREE.CanvasTexture(c);
+      this.flashTex = map;
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      map,
+      color: map ? 0xffffff : 0xffc46b,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const rot of [0, Math.PI / 2]) {
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), mat);
+      plane.rotation.z = rot;
+      group.add(plane);
+    }
+    group.visible = false;
+    return group;
+  }
+
+  private build() {
+    if (this.parts) {
+      this.scene.remove(this.parts.root);
+      this.parts.dispose();
+    }
+    this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
+    this.parts.root.position.set(BASE.x, BASE.y, BASE.z);
+    this.parts.muzzle.add(this.flash, this.flashLight);
+    this.parts.root.scale.setScalar(this.o.preview ? 1 : SCALE);
+    this.camera.add(this.parts.root);
+  }
+
+  setSkin(id: string) {
+    this.o = { ...this.o, skin: id };
+    this.build();
+  }
+  setWeapon(weapon: ViewmodelWeapon) {
+    this.o = { ...this.o, weapon };
+    this.build();
+  }
+
+  fire() {
+    this.spring.kick(1);
+    this.flashT = 0.055;
+  }
+
+  inspect() {
+    if (this.inspectT < 0) this.inspectT = 0;
+  }
+
+  private resize() {
+    const w = this.canvas.clientWidth,
+      h = this.canvas.clientHeight;
+    if (!w || !h || (w === this.w && h === this.h)) return;
+    this.w = w;
+    this.h = h;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private tick = (now: number) => {
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016);
+    this.last = now;
+    this.time += dt;
+    this.resize();
+
+    const state = this.o.getState?.();
+    const visible = this.o.preview ? true : (state?.visible ?? true);
+    this.canvas.style.visibility = visible ? "visible" : "hidden";
+    if (!visible) return;
+
+    this.spring.step(dt);
+    if (state && !this.o.preview) {
+      if (this.lastYaw !== null) {
+        let dy = state.yaw - this.lastYaw;
+        dy = ((dy + 540) % 360) - 180; // wrap
+        this.sway.step(dy, state.pitch - this.lastPitch, dt);
+      }
+      this.lastYaw = state.yaw;
+      this.lastPitch = state.pitch;
+    }
+    const bob = bobOffset(this.time, state?.speed ?? 0);
+    const rp = this.spring.pose;
+    const gun = this.parts.gun,
+      root = this.parts.root;
+
+    let insp = null;
+    if (this.inspectT >= 0) {
+      this.inspectT += dt;
+      insp = inspectPose(this.inspectT);
+      if (!insp) this.inspectT = -1;
+    }
+    gun.position.set(insp?.x ?? 0, rp.rise + (insp?.y ?? 0), rp.back + (insp?.z ?? 0));
+    gun.rotation.set(rp.pitch + (insp?.rx ?? 0), 0.07 + (insp?.ry ?? 0), insp?.rz ?? 0);
+    if (this.o.preview) {
+      gun.rotation.y = Math.sin(this.time * 0.7) * 0.75; // swing side to side so both flanks show
+      gun.rotation.x += 0.12;
+      root.position.set(0.02, 0.02, -0.72);
+    } else {
+      root.position.set(BASE.x + this.sway.x + bob.x, BASE.y + this.sway.y + bob.y, BASE.z);
+    }
+
+    // muzzle flash + skin glow pulse
+    this.flashT = Math.max(0, this.flashT - dt);
+    const on = this.flashT > 0;
+    this.flash.visible = on;
+    this.flashLight.intensity = on ? 2.5 : 0;
+    if (on) this.flash.rotation.z = Math.random() * Math.PI;
+    const skin = getSkin(this.o.skin);
+    for (const m of this.parts.glow)
+      m.emissiveIntensity =
+        skin.glowStrength * (0.8 + 0.2 * Math.sin(this.time * 2.2)) + (on ? 0.8 : 0);
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  /** Seconds the inspect animation lasts (for UI hints and tests). */
+  static readonly INSPECT_SECONDS = INSPECT_SECONDS;
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    this.parts.dispose();
+    this.flashTex?.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}

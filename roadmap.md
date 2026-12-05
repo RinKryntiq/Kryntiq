@@ -33,4 +33,6 @@
 - [x] Movement Feel Calibration with explicit Apply (threshold, optional friction fit).
 - [ ] Validate recoil/movement presets against in-game footage and let players tune them.
 - [x] Gunshot and kill sounds with built-in synth options and local custom files.
-- [ ] First-person 3D hand and weapon viewmodel with original skins (needs Three.js).
+- [x] First-person 3D hand and weapon viewmodel with original skins (Three.js, lazy-loaded).
+- [ ] Optional: load a user-owned .glb as a skin (stored locally like custom sounds).
+- [ ] Reload animation and a pistol model.

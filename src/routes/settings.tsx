@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
 import { CrosshairCanvas, CrosshairImporter } from "@/components/CrosshairImporter";
 import { TAP_PRESETS, type TapWeapon } from "@/game/combat";
 import { SoundPicker } from "@/components/SoundPicker";
+import { ViewmodelPreview } from "@/components/ViewmodelPreview";
+import { getSkin, SKINS } from "@/game/viewmodel/skins";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -74,6 +76,27 @@ function SettingsPage() {
           </div>
         </Section></div>
 
+        <div hidden={tab !== "Display"}><Section title="Weapon viewmodel">
+          <div className="grid gap-6 grid-cols-2">
+            <div className="space-y-4">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.viewmodel.enabled} onChange={(e) => set({ ...s, viewmodel: { ...s.viewmodel, enabled: e.target.checked } })} /> Show first-person hand and weapon</label>
+              <div role="group" aria-label="Weapon skin" className="grid gap-2">
+                {SKINS.map((k) => (
+                  <button key={k.id} type="button" aria-pressed={s.viewmodel.skin === k.id} onClick={() => set({ ...s, viewmodel: { ...s.viewmodel, skin: k.id } })}
+                    className="flex items-center gap-3 rounded-md border border-border p-2 text-left text-sm aria-pressed:border-primary aria-pressed:bg-surface">
+                    <span aria-hidden="true" className="h-6 w-10 shrink-0 rounded" style={{ background: `linear-gradient(135deg, ${k.body} 50%, ${k.accent} 50%)` }} />
+                    <span><span className="font-medium">{k.name}</span><span className="block text-xs text-muted-foreground">{k.blurb}</span></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} />
+              <p className="text-xs text-muted-foreground">Model follows your Vandal/Phantom training preset (Gameplay tab). Press F in a drill to inspect it. Set Gunshot to “Match my skin” in the Feedback tab to give each skin its own sound. All skins and sounds are original.</p>
+            </div>
+          </div>
+        </Section></div>
+
         <div hidden={tab !== "Feedback"}><Section title="Hit feedback">
           <div className="grid gap-4 grid-cols-2">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.sound} onChange={(e) => fb({ sound: e.target.checked })} /> Hit sounds</label>
@@ -94,7 +117,7 @@ function SettingsPage() {
             <div className="space-y-4">
               <Field label="Gunshot">
                 <select className="field" value={s.feedback.shotSound} onChange={(e) => fb({ shotSound: e.target.value as typeof s.feedback.shotSound })}>
-                  <option value="off">Off</option><option value="rifle">Rifle</option><option value="crisp">Crisp</option><option value="deep">Deep</option><option value="custom">My file</option>
+                  <option value="off">Off</option><option value="skin">Match my skin</option><option value="rifle">Rifle</option><option value="crisp">Crisp</option><option value="deep">Deep</option><option value="plasma">Plasma</option><option value="snap">Snap</option><option value="custom">My file</option>
                 </select>
               </Field>
               <SoundPicker slot="shot" label="Gunshot" feedback={s.feedback} onUse={() => fb({ shotSound: "custom" })} />

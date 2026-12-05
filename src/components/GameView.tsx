@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Link } from "@tanstack/react-router";
 import { Engine, type Phase } from "@/game/engine";
 import type { Scenario } from "@/game/scenarios";
+import type { Viewmodel } from "@/game/viewmodel/viewmodel";
+import { weaponShape } from "@/game/viewmodel/skins";
 import { diffParams, saveSession, useHistory, type Difficulty, type SessionResult, type Settings } from "@/lib/store";
 import { ResultsView } from "./ResultsView";
 import { Button } from "./ui-bits";
@@ -25,6 +27,8 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
+  const vmCanvasRef = useRef<HTMLCanvasElement>(null);
+  const vmRef = useRef<Viewmodel | null>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const fpsRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -40,6 +44,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
       settings, scenario, difficulty, duration, seed, benchmark,
       diff: benchmark ? { size: 1, speed: 1, interval: 1 } : diffParams(settings, difficulty),
       onPhase: setPhase,
+      onShot: () => vmRef.current?.fire(),
       onHud: (h) => {
         if (hudRef.current) {
           const m = Math.floor(h.time / 60), s = Math.floor(h.time % 60);
@@ -57,6 +62,34 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
     if (startRef) startRef.current = () => { void e.lock(); };
     return () => { e.destroy(); engineRef.current = null; if (startRef) startRef.current = null; };
   }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete, onSessionSaved, sessionMeta, startRef]);
+
+  // First-person weapon: loaded on demand so three.js stays out of the main bundle.
+  const vmEnabled = settings.viewmodel.enabled, vmSkin = settings.viewmodel.skin, vmWeapon = settings.combat.weapon, maxSpeed = settings.movement.maxSpeed;
+  useEffect(() => {
+    if (!vmEnabled) return;
+    let cancelled = false;
+    void import("@/game/viewmodel/viewmodel").then(({ Viewmodel }) => {
+      const c = vmCanvasRef.current;
+      if (cancelled || !c) return;
+      vmRef.current = Viewmodel.create(c, {
+        skin: vmSkin,
+        weapon: weaponShape(vmWeapon),
+        getState: () => {
+          const e = engineRef.current;
+          return e ? { yaw: e.cam.yaw, pitch: e.cam.pitch, speed: e.speedNow / maxSpeed, visible: e.phase !== "ended" } : { yaw: 0, pitch: 0, speed: 0, visible: false };
+        },
+      });
+    });
+    return () => { cancelled = true; vmRef.current?.destroy(); vmRef.current = null; };
+  }, [vmEnabled, vmSkin, vmWeapon, maxSpeed, runKey]);
+
+  useEffect(() => {
+    const onInspect = (event: KeyboardEvent) => {
+      if (event.code === "KeyF" && !event.repeat && document.pointerLockElement === canvasRef.current) vmRef.current?.inspect();
+    };
+    document.addEventListener("keydown", onInspect);
+    return () => document.removeEventListener("keydown", onInspect);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -78,6 +111,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
   return (
     <div ref={wrapRef} className="fixed inset-0 z-50 bg-background">
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair" onClick={phase === "ready" || phase === "paused" ? start : undefined} />
+      {vmEnabled && <canvas ref={vmCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />}
       {phase !== "ended" && (
         <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 text-center">
           <div ref={hudRef} className="metric whitespace-pre text-sm text-foreground/80" />
@@ -101,7 +135,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
               <Button onClick={fullscreen}>Fullscreen</Button>
               <Button onClick={onExit}>Quit</Button>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">Locks your mouse to the game. Press Esc to pause and release it · R restarts{scenario.movement ? " · WASD moves" : ""}.</p>
+            <p className="mt-4 text-xs text-muted-foreground">Locks your mouse to the game. Press Esc to pause and release it · R restarts · F inspects your weapon{scenario.movement ? " · WASD moves" : ""}.</p>
           </div>
         </div>
       )}
