@@ -403,6 +403,7 @@ export class Engine {
     this.recordShot(best?.t ?? null);
     if (best) this.registerHit(best.t, best.part, moving);
     else this.registerMiss();
+    this.impl.afterShot?.(this, best !== null);
   }
 
   /** Crosshair position relative to target centre, in target radii. */
@@ -440,6 +441,12 @@ export class Engine {
     if (t.kind === "humanoid") { if (part === "head") m.headshots++; else m.bodyHits++; }
     if (this.o.scenario.movement && !moving) m.stillHits++;
     if (this.o.scenario.movement && moving) m.movingHits++;
+    if (this.impl.keepAlive?.(this, t, part)) {
+      // multi-bullet dummy: it takes the hit but stays up, so timing/path telemetry is left alone
+      this.feedbackHit(t, part === "head" && t.kind === "humanoid");
+      this.impl.onHit?.(this, t, part);
+      return;
+    }
     const acqMs = (this.t - t.spawnT) * 1000;
     if (!this.o.scenario.reactionOnClick) m.acq.push(acqMs);
     if (this.o.scenario.reactionOnClick) m.reaction.push(acqMs);
@@ -698,6 +705,7 @@ export class Engine {
       ...(this.shotMap.length ? { shotMap: this.shotMap.slice() } : {}),
       ...(this.flickPaths.length ? { flickPaths: this.flickPaths.slice() } : {}),
       ...(sc.movement ? { medianStopMs: median(this.stopTiming.stops), medianReleaseShotMs: median(this.stopTiming.shots) } : {}),
+      ...(this.impl.summary?.(this) ?? {}),
       ...(sc.id === "first-bullet" ? { tapResetMs: this.o.settings.combat.resetMs, tapWeapon: this.o.settings.combat.weapon } : {}),
     };
   }
@@ -786,11 +794,18 @@ export class Engine {
       const col = this.hudColors;
       g.fillStyle = col.surface; g.fillRect(w / 2 - 80, h - 80, 160, 6);
       g.fillStyle = ok ? col.success : col.primary; g.fillRect(w / 2 - 80, h - 80, 160 * frac, 6);
-      g.fillStyle = col.foreground; g.fillRect(w / 2 - 80 + s.movement.accurateFraction * 160, h - 82, 1, 10);
+      const blind = !!this.o.scenario.blindMovement; // calibration hides the answer
+      if (!blind) { g.fillStyle = col.foreground; g.fillRect(w / 2 - 80 + s.movement.accurateFraction * 160, h - 82, 1, 10); }
       g.font = "500 11px 'JetBrains Mono', monospace"; g.textAlign = "center";
       g.fillStyle = ok ? col.success : col.primary;
-      g.fillText(ok ? "ACCURATE" : "MOVING — INACCURATE", w / 2, h - 92);
-      if (s.combat.movementGuide) {
+      if (!blind) g.fillText(ok ? "ACCURATE" : "MOVING — INACCURATE", w / 2, h - 92);
+      if (blind) {
+        ["KeyW", "KeyA", "KeyS", "KeyD"].forEach((key, i) => {
+          const x = w / 2 - 74 + i * 38;
+          g.fillStyle = this.keys.has(key) ? col.success : col.surface; g.fillRect(x, h - 136, 32, 28);
+          g.fillStyle = this.keys.has(key) ? col.surface : col.foreground; g.fillText(key.slice(3), x + 16, h - 118);
+        });
+      } else if (s.combat.movementGuide) {
         ["KeyW", "KeyA", "KeyS", "KeyD"].forEach((key, i) => {
           const x = w / 2 - 74 + i * 38;
           g.fillStyle = this.keys.has(key) ? col.success : col.surface; g.fillRect(x, h - 136, 32, 28);
@@ -804,7 +819,7 @@ export class Engine {
       }
     }
 
-    if (this.o.scenario.id === "first-bullet" && s.combat.tapGuide) {
+    if ((this.o.scenario.id === "first-bullet" || this.o.scenario.id === "burst-reset") && s.combat.tapGuide) {
       const remaining = tapRemainingMs(this.t, this.lastShotT, s.combat.resetMs);
       const col = this.hudColors, bw = Math.min(220, w - 40);
       g.fillStyle = col.surface; g.fillRect((w - bw) / 2, h - 48, bw, 6);

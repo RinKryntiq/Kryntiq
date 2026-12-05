@@ -53,6 +53,32 @@ export function analyze(history: SessionResult[]): Insight[] {
   if (mv.length && movingShare > 0.25)
     out.push({ title: "Shooting while moving", detail: `Rule: ${Math.round(movingShare * 100)}% of shots fired above the accuracy speed threshold (> 25%). Stop before you shoot.`, drills: ["movement"], severity: "high" });
 
+  const bursts = recent.filter((r) => r.drillId === "burst-reset" && r.burstFalloff != null);
+  const falloff = mean(bursts.map((r) => r.burstFalloff as number));
+  if (falloff !== null && falloff > 0.25)
+    out.push({ title: `Bullets 2–3 fall off (${Math.round(falloff * 100)} pts below bullet 1)`, detail: "Rule: average burst falloff > 25 points. Your first bullet is fine but the climb isn't being pulled down — start the pull right after the first shot and keep bursts to 2–3 bullets.", drills: ["burst-reset", "first-bullet"], severity: "high" });
+  const sprays = bursts.reduce((a, r) => a + (r.burstSprays ?? 0), 0);
+  if (bursts.length && sprays >= 3 * bursts.length)
+    out.push({ title: "Spraying past 3 bullets", detail: `Rule: at least 3 over-long bursts per session (${sprays} in ${bursts.length}). Stop at 3 and wait for the reset.`, drills: ["burst-reset"], severity: "medium" });
+
+  const duels = recent.filter((r) => r.drillId === "strafe-duel" && r.stopShotRate != null);
+  const stopRate = mean(duels.map((r) => r.stopShotRate as number));
+  if (stopRate !== null && stopRate < 0.4)
+    out.push({ title: `Firing at a moving target (only ${Math.round(stopRate * 100)}% of shots at the stop)`, detail: "Rule: under 40% of strafe-duel shots fired while the enemy is stopped. Pre-aim where the enemy will stop and shoot as it lands.", drills: ["strafe-duel", "movement"], severity: "high" });
+
+  const peeks = recent.filter((r) => r.drillId === "peek-duel" && r.shots > 0);
+  const hidden = peeks.reduce((a, r) => a + (r.hiddenShots ?? 0), 0), peekShots = peeks.reduce((a, r) => a + r.shots, 0);
+  if (peekShots >= 10 && hidden / peekShots > 0.25)
+    out.push({ title: `Swinging at hidden enemies (${Math.round((hidden / peekShots) * 100)}% of peek shots)`, detail: "Rule: over 25% of peek-duel shots fired with nobody exposed. Hold the angle and let the peek come to you.", drills: ["peek-duel", "angle-clearing"], severity: "medium" });
+
+  const holds = recent.filter((r) => r.holdJitter != null);
+  const jitter = median(holds.map((r) => r.holdJitter as number));
+  if (jitter !== null && holds.length >= 3 && jitter > 3)
+    out.push({ title: `Crosshair drifts while holding an angle (${jitter.toFixed(1)}°/s)`, detail: "Rule: median hold jitter > 3°/s over at least 3 sessions. Relax your grip and hold still on the edge instead of micro-correcting.", drills: ["peek-duel", "crosshair-placement"], severity: "medium" });
+  const bias = median(holds.map((r) => r.holdBiasV).filter((x): x is number => x != null));
+  if (bias !== null && holds.length >= 3 && Math.abs(bias) > 1.5)
+    out.push({ title: `You hold ${bias > 0 ? "below" : "above"} head height (${Math.abs(bias).toFixed(1)}°)`, detail: "Rule: median vertical hold bias beyond 1.5° over at least 3 sessions. Use the dashed head-height guide to recalibrate.", drills: ["crosshair-placement", "angle-clearing"], severity: "medium" });
+
   if (!out.length) out.push({ title: "No major weakness detected", detail: "Your recorded metrics are within all rule thresholds. Keep running benchmarks to track consistency, and spend more time in real matches.", drills: ["flick", "tracking", "crosshair-placement"], severity: "info" });
   return out;
 }

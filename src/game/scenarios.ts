@@ -1,5 +1,10 @@
 import { EYE, type Engine, type Target, type V3, dirFromAngles, vec } from "./engine";
 import { movementAccurate, tapRemainingMs } from "./combat";
+import { median, type SessionResult } from "@/lib/store";
+import {
+  BurstTracker, burstSpread, recoilKick, StrafeBot, DEFAULT_STRAFE, PeekBot, peekPattern,
+  HoldTracker, summarizeHolds, summarizeCalibration, type CalibrationTrial,
+} from "./mechanics";
 
 export type Category = "Precision" | "Flicking" | "Tracking" | "Switching" | "Timing" | "Reaction" | "Tactical";
 
@@ -13,6 +18,12 @@ export interface ScenarioImpl {
   spread?(e: Engine): number;
   canHit?(e: Engine, t: Target): boolean;
   onTrackKill?(e: Engine, t: Target): void;
+  /** Called once per shot after the hit/miss has been registered. */
+  afterShot?(e: Engine, hit: boolean): void;
+  /** Return true to keep a target alive after a hit (multi-bullet dummies). */
+  keepAlive?(e: Engine, t: Target, part: "head" | "body"): boolean;
+  /** Extra drill-specific fields merged into the saved session result. */
+  summary?(e: Engine): Partial<SessionResult>;
 }
 
 export interface Scenario {
@@ -27,6 +38,8 @@ export interface Scenario {
   tracking?: boolean;
   switching?: boolean;
   movement?: boolean;
+  /** Hide the accurate-speed marker and status so the player's own feel is measured. */
+  blindMovement?: boolean;
   tactical?: boolean;
   reactionOnClick?: boolean;
   accuracyWeight?: number;
@@ -282,6 +295,26 @@ function buildCorners(e: Engine, n: number, spread = 60): Corner[] {
 
 function headSpot(c: Corner): V3 { return [c.edge[0], c.elev + EYE, c.edge[2]]; }
 
+/** Samples how still the crosshair stays on the nearest corner's head spot; paused while an enemy is visible. */
+function trackHold(e: Engine, corners: Corner[], dt: number) {
+  const hold: HoldTracker = (e.state.hold ??= new HoldTracker());
+  if (e.targets.some((t) => t.alive && t.hittable !== false)) { hold.finish(); return; }
+  let best: [number, number] | null = null, bd = Infinity;
+  for (const c of corners) {
+    const [h, v] = e.offsetOf(headSpot(c));
+    const d = Math.hypot(h, v);
+    if (d < bd) { bd = d; best = [h, v]; }
+  }
+  if (best) hold.update(dt, best[0], best[1]);
+}
+
+const holdSummary = (e: Engine): Partial<SessionResult> => {
+  const hold = e.state.hold as HoldTracker | undefined;
+  if (!hold) return {};
+  hold.finish();
+  return summarizeHolds(hold.holds);
+};
+
 /** Spawn an enemy hidden behind the corner's wall; it peeks out over time. */
 function spawnPeeker(e: Engine, c: Corner, moving: boolean): Target {
   const base = vec.add(c.edge, vec.add(vec.scale(c.F, 0.6), vec.scale(c.T, c.side * 0.7)));
@@ -321,7 +354,9 @@ const crosshairPlacement: Scenario = {
     let corners: any[] = [], next = 1.2;
     return {
       init: (e) => { corners = buildCorners(e, 5); },
+      summary: holdSummary,
       update: (e, dt) => {
+        trackHold(e, corners, dt);
         const alive = e.targets.filter((t) => t.alive);
         if (!alive.length && e.t > next) spawnPeeker(e, e.pick(corners), e.rng() < 0.3);
         for (const t of alive) updatePeeker(e, t, dt, (tt) => { tt.alive = false; e.m.expired++; next = e.t + e.rand(0.8, 2); });
@@ -347,7 +382,9 @@ const preAim: Scenario = {
     const advance = (e: Engine) => { idx++; arm(e); };
     return {
       init: (e) => { corners = buildCorners(e, 5); arm(e); },
+      summary: holdSummary,
       update: (e, dt) => {
+        trackHold(e, corners, dt);
         const c = corners[idx];
         if (has) {
           if (!spawned && e.t >= armedAt) { spawnPeeker(e, c, false); spawned = true; }
@@ -393,7 +430,9 @@ const angleClearing: Scenario = {
     };
     return {
       init: newRound,
+      summary: holdSummary,
       update: (e, dt) => {
+        trackHold(e, corners, dt);
         if (roundEnd >= 0) { if (e.t - roundEnd > 0.8) newRound(e); return; }
         corners.forEach((c, i) => {
           if (!checked.includes(i)) {
@@ -454,9 +493,183 @@ const movement: Scenario = {
   },
 };
 
+
+// ---------------- recoil, strafing and peeking drills ----------------
+
+const burstReset: Scenario = {
+  id: "burst-reset", name: "Burst & Reset", category: "Tactical", tactical: true, accuracyWeight: 2.5,
+  skill: "2–3 bullet bursts and recoil control", duration: 60,
+  description: "A dummy that takes several hits. Fire controlled 2–3 bullet bursts, then wait for the reset bar before the next one. From the second bullet your view climbs (training recoil) and from the third it blooms — pull down to stay on the head. Results show the hit rate of every bullet.",
+  tips: ["Aim a little low on the chest so the climb carries you to the head.", "Spraying past 3 bullets is counted — stop and reset.", "Weapon and reset time come from Settings → Gameplay (training presets, not game data)."],
+  create: () => {
+    const tracker = new BurstTracker();
+    let idx = 0, active = false;
+    const place = (e: Engine) => {
+      for (const t of e.targets) e.kill(t);
+      const d = e.rand(8, 22), yaw = e.rand(-25, 25), F = dirFromAngles(yaw, 0);
+      const t = e.spawnHumanoid([F[0] * d, EYE + e.rand(-0.1, 0.1), F[2] * d]);
+      t.r = 0.13 * e.diff.size;
+      t.meta.fresh = true;
+      active = false;
+    };
+    return {
+      init: (e) => { e.floor = true; place(e); },
+      beforeShot: (e) => { idx = tracker.shot(e.t, e.o.settings.combat.resetMs); active = true; return false; },
+      spread: (e) => burstSpread(e.o.settings.combat.weapon, idx),
+      keepAlive: () => true,
+      onHit: (e, t) => {
+        tracker.hit();
+        if (idx === 0 && t.meta.fresh) { e.m.acq.push((e.t - t.spawnT) * 1000); t.meta.fresh = false; }
+      },
+      afterShot: (e) => {
+        const kick = recoilKick(e.o.settings.combat.weapon, idx);
+        e.cam.pitch = Math.max(-89, Math.min(89, e.cam.pitch + kick.pitch));
+        e.cam.yaw += kick.yaw;
+      },
+      update: (e) => {
+        if (active && e.t - e.lastShotT > e.o.settings.combat.resetMs / 1000 + 0.45) place(e);
+      },
+      summary: () => {
+        const b = tracker.summary();
+        return { burstHit1: b.hit1, burstHit2: b.hit2, burstHit3: b.hit3, burstFalloff: b.falloff, burstSprays: b.sprays, burstFullHits: b.fullHits };
+      },
+    };
+  },
+};
+
+const strafeDuel: Scenario = {
+  id: "strafe-duel", name: "Counter-Strafe Duel", category: "Tactical", tactical: true, accuracyWeight: 2,
+  skill: "Shooting the moment a strafing enemy stops", duration: 60,
+  description: "An enemy strafes ADAD and counter-strafes to a stop before peeking its next direction. A moving target is hard to hit; a stopped one is free. Wait for the stop and fire as it lands. Results show how many shots you took in the stop window and how fast.",
+  tips: ["Don't chase the moving body — pre-aim where it will stop.", "Stop → shot is measured from the moment the bot drops below the accurate-speed threshold.", "Acquisition is timed from the bot's most recent stop."],
+  create: () => {
+    let bot: StrafeBot | null = null, target: Target | null = null, dist = 14, lastShotStopped = false;
+    const stats = { shots: 0, stopShots: 0, stopHits: 0, movingHits: 0, stopMs: [] as number[] };
+    const spawn = (e: Engine) => {
+      dist = e.rand(10, 20);
+      const range = 4;
+      bot = new StrafeBot({
+        ...DEFAULT_STRAFE, range, maxSpeed: DEFAULT_STRAFE.maxSpeed * e.diff.speed,
+        stopHold: [DEFAULT_STRAFE.stopHold[0] * e.diff.interval, DEFAULT_STRAFE.stopHold[1] * e.diff.interval],
+      }, e.rng);
+      target = e.spawnHumanoid([0, EYE, -dist], { isStatic: false });
+      target.r = 0.13 * e.diff.size;
+    };
+    let wasStopped = false;
+    return {
+      init: (e) => { e.floor = true; spawn(e); wasStopped = false; },
+      update: (e, dt) => {
+        if (!bot || !target?.alive) return;
+        bot.update(dt, e.t);
+        target.pos = [bot.x, EYE, -dist];
+        const stopped = bot.stopped;
+        if (stopped && !wasStopped) e.resetTiming(target);
+        wasStopped = stopped;
+      },
+      beforeShot: (e) => {
+        stats.shots++;
+        const ms = bot?.msSinceStop(e.t) ?? null;
+        lastShotStopped = ms !== null;
+        if (ms !== null) { stats.stopShots++; stats.stopMs.push(ms); }
+        return false;
+      },
+      onHit: (e) => {
+        if (lastShotStopped) stats.stopHits++; else stats.movingHits++;
+        spawn(e); wasStopped = false;
+      },
+      summary: () => ({
+        stopShotRate: stats.shots ? stats.stopShots / stats.shots : null,
+        stopToShotMs: median(stats.stopMs),
+        stopHits: stats.stopHits,
+        strafeMovingHits: stats.movingHits,
+      }),
+    };
+  },
+};
+
+const peekDuel: Scenario = {
+  id: "peek-duel", name: "Peek Duel", category: "Tactical", tactical: true, accuracyWeight: 2,
+  skill: "Holding an angle against shoulder and jiggle peeks", duration: 75,
+  description: "Enemies bait with a shoulder peek (out, back, then commit) or a jiggle peek (out-in-out-in, then commit). Hold your crosshair on the edge at head height and shoot what is actually exposed — shots at a hidden enemy are counted as wasted. Quick-peek hits are the hard ones.",
+  tips: ["Keep the crosshair still on the edge; the peek will come to you.", "Don't swing at a hidden enemy — wasted shots are tracked.", "Placement error is measured every time the enemy becomes visible, plus how still you held the angle."],
+  create: () => {
+    let corners: Corner[] = [], next = 1, cur: { t: Target; bot: PeekBot; c: Corner; exposed: boolean } | null = null;
+    const stats = { quick: 0, commit: 0, hidden: 0 };
+    const place = (c: Corner, lat: number): V3 => {
+      const b = vec.add(c.edge, vec.add(vec.scale(c.F, 0.6), vec.scale(c.T, c.side * lat)));
+      return [b[0], c.elev + EYE, b[2]];
+    };
+    const spawn = (e: Engine) => {
+      const c = e.pick(corners), kind = e.rng() < 0.5 ? "shoulder" : "jiggle";
+      const bot = new PeekBot(peekPattern(kind, e.rng, e.diff.interval), 8 * e.diff.speed);
+      const t = e.spawnHumanoid(place(c, 0.7), { isStatic: false, hittable: false });
+      cur = { t, bot, c, exposed: false };
+    };
+    const schedule = (e: Engine) => { cur = null; next = e.t + e.rand(0.6, 1.4); };
+    return {
+      init: (e) => { corners = buildCorners(e, 3, 50); },
+      summary: (e) => ({ ...holdSummary(e), quickPeekHits: stats.quick, commitPeekHits: stats.commit, hiddenShots: stats.hidden }),
+      beforeShot: () => { if (cur && !cur.bot.exposed) stats.hidden++; return false; },
+      onHit: (e) => { if (cur?.bot.committed) stats.commit++; else stats.quick++; schedule(e); },
+      update: (e, dt) => {
+        trackHold(e, corners, dt);
+        if (!cur) { if (e.t >= next) spawn(e); return; }
+        const { t, bot, c } = cur;
+        bot.update(dt);
+        t.pos = place(c, 0.7 - 1.25 * bot.p);
+        if (bot.exposed && !cur.exposed) {
+          t.hittable = true;
+          e.resetTiming(t);
+          const [h, v] = e.offsetOf(t.pos);
+          t.meta.placementErr = Math.hypot(h, v);
+          e.m.placement.push(t.meta.placementErr);
+          e.m.placementV.push(Math.abs(v));
+        } else if (!bot.exposed && cur.exposed) t.hittable = false;
+        cur.exposed = bot.exposed;
+        if (bot.done) { t.alive = false; e.m.expired++; schedule(e); }
+      },
+    };
+  },
+};
+
+const MAX_CALIBRATION_TRIALS = 10;
+const moveCalibrate: Scenario = {
+  id: "move-calibrate", name: "Movement Feel Calibration", category: "Tactical", movement: true, blindMovement: true,
+  skill: "Matching the trainer's stop threshold to your in-game feel", duration: 90,
+  description: "Strafe to full speed with A/D, then counter-strafe and click the instant you would trust a shot to be accurate. There is no speed marker — this measures your feel. After 5+ trials you can apply the result to the movement simulation.",
+  tips: ["Move exactly like you do in-game: tap the opposite key to counter-strafe.", "Click once per stop. Clicks before you've reached full speed are ignored.", "Nothing changes until you press Apply on the results screen."],
+  create: () => {
+    const trials: CalibrationTrial[] = [];
+    let armed = false, decelAt: number | null = null;
+    return {
+      init: (e) => { e.floor = true; e.hint = "STRAFE (A / D) TO FULL SPEED"; },
+      update: (e) => {
+        if (trials.length >= MAX_CALIBRATION_TRIALS) return;
+        const f = e.speedNow / e.o.settings.movement.maxSpeed;
+        if (!armed) {
+          if (f >= 0.95) { armed = true; decelAt = null; e.hint = "NOW STOP — CLICK WHEN YOU'D TRUST YOUR SHOT"; }
+        } else if (decelAt === null && f < 0.9) decelAt = e.t;
+      },
+      beforeShot: (e) => {
+        if (trials.length >= MAX_CALIBRATION_TRIALS) { e.hint = "ENOUGH TRIALS — PRESS ESC OR WAIT FOR THE TIMER"; return true; }
+        if (!armed || decelAt === null) { e.hint = "REACH FULL SPEED, THEN STOP, THEN CLICK"; return true; }
+        trials.push({ fraction: Math.min(1, e.speedNow / e.o.settings.movement.maxSpeed), ms: (e.t - decelAt) * 1000 });
+        armed = false; decelAt = null;
+        e.hint = trials.length >= MAX_CALIBRATION_TRIALS ? "DONE — PRESS ESC OR WAIT FOR THE TIMER" : `TRIAL ${trials.length}/${MAX_CALIBRATION_TRIALS} — STRAFE AGAIN`;
+        return true;
+      },
+      summary: () => {
+        const c = summarizeCalibration(trials);
+        return { calibTrials: c.trials, calibFraction: c.fraction, calibStopMs: c.stopMs };
+      },
+    };
+  },
+};
+
 export const SCENARIOS: Scenario[] = [
   precision, flick, tracking, targetSwitch, passive, vertical, trackSwitch, clickTiming, angleSwitch, reaction,
   crosshairPlacement, preAim, angleClearing, firstBullet, movement,
+  burstReset, strafeDuel, peekDuel, moveCalibrate,
 ];
 
 export const getScenario = (id: string) => SCENARIOS.find((s) => s.id === id);

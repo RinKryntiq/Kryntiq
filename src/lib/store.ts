@@ -85,6 +85,31 @@ export interface SessionResult {
   tapWeapon?: TapWeapon;
   shotMap?: ShotPoint[];
   flickPaths?: PathPoint[][];
+  // Burst & Reset: per-bullet hit rates (bullet 1, 2, 3+), falloff = bullet 1 minus the later average
+  burstHit1?: number | null;
+  burstHit2?: number | null;
+  burstHit3?: number | null;
+  burstFalloff?: number | null;
+  burstSprays?: number;
+  burstFullHits?: number;
+  // Counter-Strafe Duel
+  stopShotRate?: number | null;
+  stopToShotMs?: number | null;
+  stopHits?: number;
+  strafeMovingHits?: number;
+  // Peek Duel
+  quickPeekHits?: number;
+  commitPeekHits?: number;
+  hiddenShots?: number;
+  // Hold drift while holding an angle (tactical drills)
+  holdCount?: number;
+  holdJitter?: number | null; // deg/s of crosshair movement while holding
+  holdErr?: number | null; // deg from the ideal head spot
+  holdBiasV?: number | null; // deg, positive = held low
+  // Movement feel calibration
+  calibTrials?: number;
+  calibFraction?: number | null;
+  calibStopMs?: number | null;
   routineRunId?: string;
   routineId?: string;
   routineName?: string;

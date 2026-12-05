@@ -24,3 +24,11 @@
 - [x] Advance drills automatically with saved progress and a final aggregate scorecard.
 - [x] Export a Discord/social-ready card with score, accuracy, median reaction time and current eDPI.
 - [x] Test routine selection, summary math and the complete playable flow.
+
+# Realistic Valorant mechanics
+- [x] Burst & Reset drill with view climb, bloom and bullet-by-bullet hit rates.
+- [x] Counter-Strafe Duel: strafing bot with timed stops; score shots fired at the stop.
+- [x] Peek Duel: shoulder and jiggle peeks, wasted-shot tracking.
+- [x] Hold-drift scoring (jitter, error, height bias) while holding an angle.
+- [x] Movement Feel Calibration with explicit Apply (threshold, optional friction fit).
+- [ ] Validate recoil/movement presets against in-game footage and let players tune them.
