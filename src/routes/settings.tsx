@@ -4,6 +4,7 @@ import { Button, Field, PageHeader, Section, Seg } from "@/components/ui-bits";
 import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
 import { CrosshairCanvas, CrosshairImporter } from "@/components/CrosshairImporter";
 import { TAP_PRESETS, type TapWeapon } from "@/game/combat";
+import { SoundPicker } from "@/components/SoundPicker";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -86,6 +87,26 @@ function SettingsPage() {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.missSound} onChange={(e) => fb({ missSound: e.target.checked })} /> Miss sound</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.hitmarkers} onChange={(e) => fb({ hitmarkers: e.target.checked })} /> Hitmarkers</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.feedback.particles} onChange={(e) => fb({ particles: e.target.checked })} /> Target break particles</label>
+          </div>
+        </Section>
+        <Section title="Weapon and kill sounds">
+          <div className="grid gap-6 grid-cols-2">
+            <div className="space-y-4">
+              <Field label="Gunshot">
+                <select className="field" value={s.feedback.shotSound} onChange={(e) => fb({ shotSound: e.target.value as typeof s.feedback.shotSound })}>
+                  <option value="off">Off</option><option value="rifle">Rifle</option><option value="crisp">Crisp</option><option value="deep">Deep</option><option value="custom">My file</option>
+                </select>
+              </Field>
+              <SoundPicker slot="shot" label="Gunshot" feedback={s.feedback} onUse={() => fb({ shotSound: "custom" })} />
+            </div>
+            <div className="space-y-4">
+              <Field label="Kill sound">
+                <select className="field" value={s.feedback.killSound} onChange={(e) => fb({ killSound: e.target.value as typeof s.feedback.killSound })}>
+                  <option value="off">Off</option><option value="stinger">Stinger</option><option value="custom">My file</option>
+                </select>
+              </Field>
+              <SoundPicker slot="kill" label="Kill sound" feedback={s.feedback} onUse={() => fb({ killSound: "custom" })} />
+            </div>
           </div>
         </Section></div>
 

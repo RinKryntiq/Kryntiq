@@ -271,3 +271,25 @@ describe("Movement calibration drill", () => {
     expect(result(e).calibFraction).toBeNull();
   });
 });
+
+describe("Engine sound hooks", () => {
+  it("plays the gunshot on every shot and the kill sound only on kills", async () => {
+    const { Sfx } = await import("@/game/feedback");
+    const shot = vi.spyOn(Sfx.prototype, "shot");
+    const kill = vi.spyOn(Sfx.prototype, "kill");
+    const burst = make("burst-reset");
+    const dummy = alive(burst)[0]!;
+    dummy.pos = [0, EYE, -10];
+    aimAt(burst, dummy.pos);
+    shoot(burst); // hit, but the dummy stays up
+    expect(shot).toHaveBeenCalledTimes(1);
+    expect(kill).not.toHaveBeenCalled();
+
+    const strafe = make("strafe-duel");
+    step(strafe, 0.05);
+    aimAt(strafe, alive(strafe)[0]!.pos);
+    shoot(strafe); // kills the bot
+    expect(shot).toHaveBeenCalledTimes(2);
+    expect(kill).toHaveBeenCalledTimes(1);
+  });
+});

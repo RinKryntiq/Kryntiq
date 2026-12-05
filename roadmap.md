@@ -32,3 +32,5 @@
 - [x] Hold-drift scoring (jitter, error, height bias) while holding an angle.
 - [x] Movement Feel Calibration with explicit Apply (threshold, optional friction fit).
 - [ ] Validate recoil/movement presets against in-game footage and let players tune them.
+- [x] Gunshot and kill sounds with built-in synth options and local custom files.
+- [ ] First-person 3D hand and weapon viewmodel with original skins (needs Three.js).

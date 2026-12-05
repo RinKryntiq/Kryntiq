@@ -1,5 +1,11 @@
 // Synthesised hit/miss audio + visual effect state. No audio files; Web Audio only.
+import { loadSound, type SoundSlot } from "@/lib/custom-sounds";
+
 export type SoundProfile = "ping" | "pop" | "bell" | "click";
+export type ShotSound = "off" | "rifle" | "crisp" | "deep" | "custom";
+export type KillSound = "off" | "stinger" | "custom";
+/** Longest a custom file is allowed to play, so a long clip can't mask the next shot. */
+export const CUSTOM_MAX_SECONDS: Record<SoundSlot, number> = { shot: 1.5, kill: 4 };
 
 export interface FeedbackSettings {
   sound: boolean;
@@ -9,6 +15,8 @@ export interface FeedbackSettings {
   streakPitch: boolean;
   hitmarkers: boolean;
   particles: boolean;
+  shotSound: ShotSound;
+  killSound: KillSound;
 }
 
 /** Pitch multiplier for a hit streak: +1 semitone per hit, capped at one octave. */
@@ -19,6 +27,7 @@ export function streakPitch(streak: number): number {
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private custom: Partial<Record<SoundSlot, AudioBuffer>> = {};
   constructor(private s: FeedbackSettings) {}
 
   /** Must be called from a user gesture (click) to unlock audio. */
@@ -34,7 +43,33 @@ export class Sfx {
         this.master.connect(this.ctx.destination);
       }
       if (this.ctx.state === "suspended") void this.ctx.resume();
+      void this.loadCustom();
     } catch { /* audio unavailable */ }
+  }
+
+  /** Decodes the user's stored files for any slot set to "custom". Safe to call repeatedly. */
+  async loadCustom() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const wanted: [SoundSlot, string][] = [["shot", this.s.shotSound], ["kill", this.s.killSound]];
+    for (const [slot, mode] of wanted) {
+      delete this.custom[slot];
+      if (mode !== "custom") continue;
+      try {
+        const stored = await loadSound(slot);
+        if (stored) this.custom[slot] = await ctx.decodeAudioData(stored.data.slice(0));
+      } catch { /* unreadable file: fall back to the built-in sound */ }
+    }
+  }
+
+  private playCustom(slot: SoundSlot): boolean {
+    const buf = this.custom[slot], c = this.ctx, m = this.master;
+    if (!buf || !c || !m) return false;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.connect(m);
+    src.start(0, 0, Math.min(buf.duration, CUSTOM_MAX_SECONDS[slot]));
+    return true;
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, gain: number, endFreq?: number, delay = 0) {
@@ -74,6 +109,30 @@ export class Sfx {
       case "bell": this.tone(1760 * p, 0.35, "sine", 0.35); this.tone(2640 * p, 0.22, "sine", 0.12); break;
     }
     if (head) this.tone(2900 * p, 0.12, "sine", 0.25, undefined, 0.015);
+  }
+
+  /** Gunshot, played for every shot fired. */
+  shot() {
+    const mode = this.s.shotSound;
+    if (mode === "off" || !this.ctx) return;
+    if (mode === "custom" && this.playCustom("shot")) return;
+    switch (mode === "custom" ? "rifle" : mode) {
+      case "crisp": this.noise(0.07, 0.45, 3000); this.tone(1800, 0.05, "square", 0.12, 400); break;
+      case "deep": this.noise(0.2, 0.5, 300); this.tone(90, 0.22, "sine", 0.8, 40); break;
+      default: this.noise(0.12, 0.5, 800); this.tone(140, 0.12, "sine", 0.7, 50); break;
+    }
+  }
+
+  /** Kill banner stinger: rising sweep, bass hit and a bright tail. */
+  kill() {
+    const mode = this.s.killSound;
+    if (mode === "off" || !this.ctx) return;
+    if (mode === "custom" && this.playCustom("kill")) return;
+    this.tone(440, 0.18, "sawtooth", 0.22, 880);
+    this.tone(880, 0.3, "sine", 0.3, undefined, 0.16);
+    this.tone(70, 0.32, "sine", 0.7, 35);
+    this.tone(2640, 0.4, "sine", 0.1, undefined, 0.2);
+    this.noise(0.25, 0.1, 5000);
   }
 
   miss() {

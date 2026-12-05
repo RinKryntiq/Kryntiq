@@ -377,6 +377,7 @@ export class Engine {
       if (moving) this.m.movingShots++; else this.m.stillShots++;
     }
     this.m.shots++;
+    this.sfx.shot();
     const dir = this.rayDir();
     this.lastShotT = this.t;
     const o = this.cam.pos;
@@ -470,6 +471,7 @@ export class Engine {
     this.livePaths.delete(t.id);
     t.alive = false;
     this.feedbackHit(t, part === "head" && t.kind === "humanoid");
+    this.sfx.kill();
     this.impl.onHit?.(this, t, part);
   }
 
