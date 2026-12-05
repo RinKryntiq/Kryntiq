@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { Button } from "./ui-bits";
 import { GameView } from "./GameView";
 import { RoutinePerformanceCard } from "./RoutinePerformanceCard";
 import { getScenario } from "@/game/scenarios";
@@ -7,7 +8,7 @@ import type { Routine } from "@/lib/routines";
 
 const AUTO_ADVANCE_SECONDS = 5;
 
-export function RoutineRunner({ routine, onExit }: { routine: Routine; onExit: () => void }) {
+export function RoutineRunner({ routine, onExit, startRef }: { routine: Routine; onExit: () => void; startRef?: RefObject<(() => void) | null> }) {
   const [settings] = useSettings();
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<SessionResult[]>([]);
@@ -15,8 +16,8 @@ export function RoutineRunner({ routine, onExit }: { routine: Routine; onExit: (
   const [finished, setFinished] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [countdown, setCountdown] = useState<number | null>(null);
-  const step = routine.steps[index]!;
-  const scenario = getScenario(step.drillId)!;
+  const step = routine.steps[index];
+  const scenario = step ? getScenario(step.drillId) : undefined;
   const currentResult = results.find((result) => result.routineIndex === index);
 
   const sessionMeta = useMemo<Partial<SessionResult>>(() => ({
@@ -71,8 +72,10 @@ export function RoutineRunner({ routine, onExit }: { routine: Routine; onExit: (
     );
   }
 
+  if (!step || !scenario) return null;
   return (
     <GameView
+      {...(startRef ? { startRef } : {})}
       key={`${runId}-${index}`}
       scenario={scenario}
       settings={settings}
@@ -84,14 +87,14 @@ export function RoutineRunner({ routine, onExit }: { routine: Routine; onExit: (
       sessionMeta={sessionMeta}
       contextLabel={`${routine.name} · Drill ${index + 1} of ${routine.steps.length}`}
       resultActions={() => <>
-        <button className="btn btn-primary" onClick={advance}>
+        <Button variant="primary" onClick={advance}>
           {index + 1 >= routine.steps.length ? "View aggregate scorecard" : "Next drill"}
           {autoAdvance && countdown !== null ? ` · ${countdown}s` : ""}
-        </button>
-        <button className="btn btn-ghost" onClick={() => setAutoAdvance((value) => !value)}>
+        </Button>
+        <Button onClick={() => setAutoAdvance((value) => !value)}>
           {autoAdvance ? "Pause auto-advance" : "Resume auto-advance"}
-        </button>
-        <button className="btn btn-ghost" onClick={onExit}>Save & exit routine</button>
+        </Button>
+        <Button onClick={onExit}>Save & exit routine</Button>
       </>}
     />
   );

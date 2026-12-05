@@ -1,5 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageHeader } from "@/components/ui-bits";
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { Search } from "lucide-react";
+import { DrillCard } from "@/components/DrillCard";
+import { useHistory, useSettings } from "@/lib/store";
+import { Button, PageHeader } from "@/components/ui-bits";
 import { SCENARIOS, type Category } from "@/game/scenarios";
 
 export const Route = createFileRoute("/library")({
@@ -19,29 +23,18 @@ export const Route = createFileRoute("/library")({
 const CATS: Category[] = ["Precision", "Flicking", "Tracking", "Switching", "Timing", "Reaction", "Tactical"];
 
 function LibraryPage() {
-  return (
-    <div>
-      <PageHeader title="Training Library" sub={`${SCENARIOS.length} playable drills. MVP drills are marked core.`} />
-      <div className="space-y-8 p-6 md:p-10">
-        {CATS.map((c) => (
-          <section key={c}>
-            <h2 className="label-caps mb-3">{c}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {SCENARIOS.filter((s) => s.category === c).map((s) => (
-                <Link key={s.id} to="/play" search={{ drill: s.id }} className="panel group block p-5 transition-colors hover:border-primary">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold uppercase">{s.name}</h3>
-                    {s.mvp && <span className="chip chip-accent">Core</span>}
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground">{s.skill} · {s.duration}s</div>
-                  <p className="mt-3 text-sm text-muted-foreground">{s.description}</p>
-                  <span className="mt-4 inline-block font-display text-xs uppercase tracking-widest text-primary">Play →</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+  const [category, setCategory] = useState("All");
+  const [query, setQuery] = useState("");
+  const [settings] = useSettings();
+  const history = useHistory();
+  const filtered = SCENARIOS.filter((s) => (category === "All" || category === "Core" && s.mvp || category === s.category) && `${s.name} ${s.skill} ${s.description}`.toLowerCase().includes(query.toLowerCase().trim()));
+  return <div className="page-enter">
+    <PageHeader title="Training Library" sub={`${SCENARIOS.length} drills. Find your next focus.`} />
+    <div className="page-body space-y-6">
+      <div className="relative max-w-sm"><Search size={16} className="absolute left-3 top-3 text-muted-foreground" /><input aria-label="Search drills" className="field pl-10" placeholder="Search drills…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+      <div className="flex flex-wrap gap-2" aria-label="Drill categories">{["All", "Core", ...CATS].map((c) => <Button key={c} className="filter-chip" aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</Button>)}</div>
+      <div className="flex justify-between text-xs text-muted-foreground"><span>{filtered.length} drills</span><span className="capitalize">Active difficulty · {settings.difficulty}</span></div>
+      {filtered.length ? <div className="grid grid-cols-3 gap-4">{filtered.map((sc) => <DrillCard key={sc.id} scenario={sc} history={history} difficulty={settings.difficulty} preview />)}</div> : <div className="flex items-center justify-between py-10"><p className="text-sm text-muted-foreground">No drills match your search.</p><Button onClick={() => { setQuery(""); setCategory("All"); }}>Clear filters</Button></div>}
     </div>
-  );
+  </div>;
 }

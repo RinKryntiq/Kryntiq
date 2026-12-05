@@ -38,9 +38,9 @@ export function MatchCoach() {
   }
 
   return (
-    <section aria-labelledby="match-coach-title" className="border-b border-border px-6 py-6 md:px-10">
+    <section aria-labelledby="match-coach-title" className="border-t border-border pt-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="match-coach-title" className="flex items-center gap-2 text-lg font-bold uppercase"><Sparkles className="size-5 text-primary" aria-hidden="true" /> Match review</h2>
+        <h2 id="match-coach-title" className="flex items-center gap-2 text-lg font-bold uppercase"><Sparkles className="size-5 text-muted-foreground" aria-hidden="true" /> Match review</h2>
         <span className="label-caps">AI coach</span>
       </div>
       <form onSubmit={submit} className="max-w-3xl space-y-3">
@@ -53,7 +53,7 @@ export function MatchCoach() {
         </div>
         <p id="match-sharing" className="text-xs text-muted-foreground">Submitting sends your notes{includeStats ? " and up to 40 recent training sessions" : " only"} to AI Gateway. Sensitivity stays unchanged.</p>
         {includeStats && sessions.length === 0 && <p className="text-xs text-warning">No recorded sessions yet. This review will be based on your notes only.</p>}
-        <Button type="submit" disabled={pending || notes.trim().length < 10} className="font-display uppercase">
+        <Button type="submit" disabled={pending || notes.trim().length < 10} variant="secondary" className="font-display">
           {pending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {pending ? "Reviewing match…" : "Recommend drills"}
         </Button>
@@ -75,7 +75,7 @@ export function MatchCoach() {
               <div className="label-caps">{index + 1} · {scenario?.category} · {drill.evidenceSource === "both" ? "Notes + stats" : drill.evidenceSource === "stats" ? "Training stats" : "Match notes"}</div>
               <h4 className="mt-2 text-lg font-bold">{scenario?.name}</h4>
               <p className="mt-2 break-words text-sm text-muted-foreground">{drill.reason}</p>
-              <p className="mt-3 break-words text-sm"><span className="font-semibold text-success">Focus: </span>{drill.focus}</p>
+              <p className="mt-3 break-words text-sm"><span className="font-semibold text-foreground">Focus: </span>{drill.focus}</p>
               {drill.sessionIds.length > 0 && <details className="mt-3 text-xs text-muted-foreground">
                 <summary className="cursor-pointer">Recorded evidence ({drill.sessionIds.length} runs)</summary>
                 <ul className="mt-2 space-y-2">{drill.sessionIds.map((id) => {

@@ -159,6 +159,16 @@ export function useHistory(): SessionResult[] {
   return useSyncExternalStore(subscribe, () => read(HISTORY_KEY, EMPTY), () => EMPTY);
 }
 
+const EMPTY_CHECKS: Record<string, boolean> = {};
+export function usePlanChecks(): [Record<string, boolean>, (key: string, checked: boolean) => void] {
+  const checks = useSyncExternalStore(subscribe, () => read("aimlab.plan-checks.v1", EMPTY_CHECKS), () => EMPTY_CHECKS);
+  const set = useCallback((key: string, checked: boolean) => {
+    const current = read("aimlab.plan-checks.v1", EMPTY_CHECKS);
+    write("aimlab.plan-checks.v1", { ...current, [key]: checked });
+  }, []);
+  return [checks, set];
+}
+
 export function saveSession(r: SessionResult) {
   const h = read(HISTORY_KEY, EMPTY);
   const all = [...h, r].slice(-2000);

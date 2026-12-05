@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { Engine, type Phase } from "@/game/engine";
 import type { Scenario } from "@/game/scenarios";
 import { diffParams, saveSession, useHistory, type Difficulty, type SessionResult, type Settings } from "@/lib/store";
 import { ResultsView } from "./ResultsView";
+import { Button } from "./ui-bits";
 
 interface Props {
   scenario: Scenario;
@@ -17,9 +18,10 @@ interface Props {
   sessionMeta?: Partial<SessionResult>;
   contextLabel?: string;
   resultActions?: (restart: () => void) => ReactNode;
+  startRef?: RefObject<(() => void) | null>;
 }
 
-export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit, onComplete, onSessionSaved, sessionMeta, contextLabel, resultActions }: Props) {
+export function GameView({ scenario, settings, difficulty, duration, benchmark, onExit, onComplete, onSessionSaved, sessionMeta, contextLabel, resultActions, startRef }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -30,7 +32,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
   const [runKey, setRunKey] = useState(0);
   const history = useHistory();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
     const seed = benchmark ? 1337 : Math.floor(Math.random() * 1e9);
@@ -52,8 +54,19 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
       },
     });
     engineRef.current = e;
-    return () => { e.destroy(); engineRef.current = null; };
-  }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete, onSessionSaved, sessionMeta]);
+    if (startRef) startRef.current = () => { void e.lock(); };
+    return () => { e.destroy(); engineRef.current = null; if (startRef) startRef.current = null; };
+  }, [runKey, scenario, settings, difficulty, duration, benchmark, onComplete, onSessionSaved, sessionMeta, startRef]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat || (phase !== "ready" && phase !== "paused")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("button,input,textarea,select")) return;
+      event.preventDefault(); void engineRef.current?.lock();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [phase]);
 
   const start = () => engineRef.current?.lock();
   const restart = () => { setResult(null); setRunKey((k) => k + 1); };
@@ -74,7 +87,7 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
 
       {(phase === "ready" || phase === "paused") && (
         <div className="game-overlay absolute inset-0 grid place-items-center p-6">
-          <div className="panel w-full max-w-md p-6 text-center">
+          <div className="w-full max-w-md p-6 text-center">
             {contextLabel && <div className="label-caps mb-2 text-primary">{contextLabel}</div>}
             <div className="label-caps">{scenario.category} · {benchmark ? "Benchmark" : difficulty}</div>
             <h2 className="mt-1 text-2xl font-bold uppercase">{phase === "paused" ? "Paused" : scenario.name}</h2>
@@ -83,10 +96,10 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
               {scenario.tips.map((t) => <li key={t}>• {t}</li>)}
             </ul>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <button className="btn btn-primary" onClick={start} autoFocus>{phase === "paused" ? "Resume" : "Click to start"}</button>
-              {phase === "paused" && <button className="btn btn-ghost" onClick={restart}>Restart</button>}
-              <button className="btn btn-ghost" onClick={fullscreen}>Fullscreen</button>
-              <button className="btn btn-ghost" onClick={onExit}>Quit</button>
+              <Button variant="primary" onClick={start} autoFocus>{phase === "paused" ? "Resume" : "Click to start"}</Button>
+              {phase === "paused" && <Button onClick={restart}>Restart</Button>}
+              <Button onClick={fullscreen}>Fullscreen</Button>
+              <Button onClick={onExit}>Quit</Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">Locks your mouse to the game. Press Esc to pause and release it · R restarts{scenario.movement ? " · WASD moves" : ""}.</p>
           </div>
@@ -102,9 +115,9 @@ export function GameView({ scenario, settings, difficulty, duration, benchmark, 
             <ResultsView r={result} sc={scenario} history={history} />
             <div className="mt-6 flex flex-wrap gap-2">
               {resultActions ? resultActions(restart) : <>
-                <button className="btn btn-primary" onClick={restart}>Play again</button>
+                <Button variant="primary" onClick={restart}>Play again</Button>
                 <Link to="/stats" className="btn btn-ghost">Statistics</Link>
-                <button className="btn btn-ghost" onClick={onExit}>Back</button>
+                <Button onClick={onExit}>Back</Button>
               </>}
             </div>
           </div>

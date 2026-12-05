@@ -1,8 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageHeader, Section } from "@/components/ui-bits";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ArrowRight, Clock3 } from "lucide-react";
+import { RoutineRunner } from "@/components/RoutineRunner";
+import { getRoutine, type Routine } from "@/lib/routines";
+import { Button, PageHeader } from "@/components/ui-bits";
 import { getScenario } from "@/game/scenarios";
 import { analyze, dailyPlan } from "@/lib/coach";
-import { useHistory } from "@/lib/store";
+import { useHistory, usePlanChecks } from "@/lib/store";
 import { MatchCoach } from "@/components/MatchCoach";
 
 export const Route = createFileRoute("/plan")({
@@ -24,42 +29,25 @@ function PlanPage() {
   const insights = analyze(history);
   const plan = dailyPlan(insights);
   const total = plan.reduce((a, b) => a + b.minutes, 0);
-  return (
-    <div>
-      <PageHeader title="Training Plan"><Link to="/routines" className="btn btn-primary">Open routine playlists</Link></PageHeader>
+  const [checks, setCheck] = usePlanChecks();
+  const [active, setActive] = useState<Routine | null>(null);
+  const startRef = useRef<(() => void) | null>(null);
+  const today = new Date().toLocaleDateString("en-CA");
+  const launch = () => { flushSync(() => setActive(getRoutine("daily", history))); startRef.current?.(); };
+  if (active) return <RoutineRunner startRef={startRef} routine={active} onExit={() => setActive(null)} />;
+  return <div className="page-enter">
+    <PageHeader title="Training Plan" sub="Today's focus, one drill at a time."><Button variant="primary" onClick={launch}>Start plan <ArrowRight size={16} /></Button></PageHeader>
+    <div className="page-body space-y-8">
+      <section>
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-2xl font-semibold">Today's plan</h2><span className="chip"><Clock3 size={12} className="mr-1" />{total} min</span></div>
+        <p className="mb-3 text-xs text-muted-foreground">{total - 10} min in-app training · 10 min in Valorant</p>
+        <ol>{plan.map((block, index) => {
+          const key = `${today}:${index}:${block.drill ?? "valorant"}`;
+          return <li key={key} className="plan-row"><input aria-label={`Mark ${block.drill ? getScenario(block.drill)?.name : "Valorant practice"} ${index + 1} done`} type="checkbox" checked={checks[key] ?? false} onChange={(e) => setCheck(key, e.target.checked)} /><span className="metric w-10 text-sm text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>{block.drill ? <Link to="/play" search={{ drill: block.drill }} className={`min-w-0 flex-1 hover:text-foreground ${checks[key] ? "text-muted-foreground" : ""}`}><span className="text-sm font-semibold">{getScenario(block.drill)?.name}</span><span className="ml-3 text-xs text-muted-foreground">{block.phase}</span><p className="mt-1 text-xs text-muted-foreground">{block.note}</p></Link> : <div className="flex-1"><span className="text-sm font-semibold">Valorant practice</span><p className="mt-1 text-xs text-muted-foreground">{block.note}</p></div>}<span className="metric text-sm text-muted-foreground">{block.minutes} min</span>{block.drill && <ArrowRight size={14} className="text-muted-foreground" />}</li>;
+        })}</ol>
+      </section>
+      {history.length >= 3 && <details className="border-y border-border py-5"><summary className="cursor-pointer text-lg font-semibold">Coach insights <span className="ml-2 text-xs font-normal text-muted-foreground">{insights.length} observations</span></summary><div className="mt-5 grid grid-cols-3 gap-5">{insights.map((insight) => <div key={insight.title}><h3 className="font-semibold">{insight.title}</h3><p className="mt-2 text-sm text-muted-foreground">{insight.detail}</p><Link to="/play" search={{ drill: insight.drills[0] ?? "precision" }} className="btn btn-ghost mt-4">Practice this <ArrowRight size={14} /></Link></div>)}</div></details>}
       <MatchCoach />
-      <div className="grid gap-6 p-6 md:p-10 xl:grid-cols-[1fr_420px]">
-        <Section title="Coach insights">
-          <div className="space-y-3">
-            {insights.map((i) => (
-              <div key={i.title} className={`rounded-md border p-4 ${i.severity === "high" ? "border-primary" : "border-border"}`}>
-                <div className="flex items-center gap-2">
-                  <span className={`chip ${i.severity === "high" ? "chip-accent" : ""}`}>{i.severity}</span>
-                  <h3 className="font-semibold">{i.title}</h3>
-                </div>
-                <p className="mt-2 text-sm text-muted-foreground">{i.detail}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {i.drills.map((d) => <Link key={d} to="/play" search={{ drill: d }} className="btn btn-ghost">{getScenario(d)?.name}</Link>)}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Section>
-        <Section title={`Today · ${total} min`}>
-          <ol className="space-y-2">
-            {plan.map((b, i) => (
-              <li key={i} className="flex items-start gap-3 rounded-md border border-border p-3">
-                <span className="metric w-12 shrink-0 text-primary">{b.minutes}m</span>
-                <div className="min-w-0 flex-1">
-                  <div className="label-caps">{b.phase}</div>
-                  {b.drill ? <Link to="/play" search={{ drill: b.drill }} className="font-semibold hover:text-primary">{getScenario(b.drill)?.name}</Link> : <div className="font-semibold">Valorant practice</div>}
-                  <p className="text-xs text-muted-foreground">{b.note}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      </div>
     </div>
-  );
+  </div>;
 }

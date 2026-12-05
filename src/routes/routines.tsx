@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ArrowRight, CheckCircle2, Clock3, ListOrdered, Play, Sparkles } from "lucide-react";
-import { PageHeader } from "@/components/ui-bits";
+import { Button, PageHeader } from "@/components/ui-bits";
 import { RoutineRunner } from "@/components/RoutineRunner";
 import { getScenario } from "@/game/scenarios";
 import { getRoutine, PRE_RANKED_WARMUP, RANKED_ROUTINES, formatRoutineTime, routineSeconds, summarizeRoutine, type Routine, type RoutineId } from "@/lib/routines";
@@ -23,31 +24,17 @@ export const Route = createFileRoute("/routines")({
 });
 
 function RoutineCard({ routine, onStart, featured = false }: { routine: Routine; onStart: () => void; featured?: boolean }) {
-  return (
-    <article className={`panel flex flex-col p-5 ${featured ? "border-primary" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="label-caps">{routine.rank}</div>
-          <h2 className="mt-1 font-display text-xl font-bold uppercase">{routine.name}</h2>
-        </div>
-        <span className="chip chip-accent shrink-0"><Clock3 size={12} className="mr-1" />{formatRoutineTime(routineSeconds(routine))}</span>
-      </div>
-      <p className="mt-3 text-sm text-muted-foreground">{routine.description}</p>
-      <ol className="mt-5 flex-1 space-y-2">
-        {routine.steps.map((step, index) => (
-          <li key={`${step.drillId}-${index}`} className="flex items-center gap-3 rounded-md border border-border bg-background p-3">
-            <span className="metric w-5 text-xs text-primary">{index + 1}</span>
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{getScenario(step.drillId)?.name}</div>
-              <div className="text-xs capitalize text-muted-foreground">{step.difficulty}</div>
-            </div>
-            <span className="metric text-xs text-muted-foreground">{formatRoutineTime(step.duration)}</span>
-          </li>
-        ))}
-      </ol>
-      <button className="btn btn-primary mt-5 w-full" onClick={onStart}><Play size={16} /> Start routine <ArrowRight size={16} /></button>
-    </article>
-  );
+  if (featured) return <section className="warmup-band">
+    <div><div className="label-caps mb-2">All ranks · Medium · 10 min</div><h2 className="text-2xl font-semibold">{routine.name}</h2><p className="mt-3 max-w-2xl text-sm text-muted-foreground">{routine.description}</p><ol className="mt-6 flex items-center gap-5">{routine.steps.map((step, index) => <li key={step.drillId} className="flex items-center gap-3"><div><div className="text-xs text-muted-foreground">{formatRoutineTime(step.duration)}</div><div className="mt-1 text-sm font-medium">{getScenario(step.drillId)?.name}</div></div>{index < routine.steps.length - 1 && <ArrowRight size={14} className="text-muted-foreground" />}</li>)}</ol></div>
+    <div className="flex items-start"><Clock3 size={24} className="text-muted-foreground" /></div>
+  </section>;
+  return <article className={`panel flex flex-col p-5 ${routine.id === "adaptive" ? "col-span-3" : ""}`}>
+    <div className="flex items-center justify-between"><span className="label-caps">{routine.rank}</span><span className="chip"><Clock3 size={12} className="mr-1" />{formatRoutineTime(routineSeconds(routine))}</span></div>
+    <h2 className="mt-3 text-lg font-semibold">{routine.name}</h2>
+    <p className="mt-2 text-sm text-muted-foreground">{routine.description}</p>
+    <ol className={`mt-4 flex-1 ${routine.id === "adaptive" ? "grid grid-cols-4 gap-5" : "space-y-2"}`}>{routine.steps.map((step, index) => <li key={`${step.drillId}-${index}`} className="flex items-center gap-2 py-2"><span className="metric w-4 text-xs text-muted-foreground">{index + 1}</span><div className="min-w-0 flex-1"><div className="text-sm">{getScenario(step.drillId)?.name}</div><div className="mt-1 text-xs capitalize text-muted-foreground">{step.difficulty} · {formatRoutineTime(step.duration)}</div></div></li>)}</ol>
+    <Button className={`mt-5 ${routine.id === "adaptive" ? "self-start" : "w-full"}`} onClick={onStart}><Play size={14} />Start routine <ArrowRight size={14} /></Button>
+  </article>;
 }
 
 interface RecentRun { id: string; name: string; total: number; date: number; results: SessionResult[]; routine: Routine }
@@ -59,45 +46,48 @@ function recentRoutineRuns(history: SessionResult[]): RecentRun[] {
     groups.set(result.routineRunId, [...(groups.get(result.routineRunId) ?? []), result]);
   }
   return Array.from(groups.entries()).map(([id, runs]) => {
-    const latest = runs.at(-1)!;
-    const knownId = (["warmup", "adaptive", "foundation", "advanced", "elite"] as string[]).includes(latest.routineId!) ? latest.routineId as RoutineId : "warmup";
+    const latest = runs.at(-1);
+    if (!latest) return null;
+    const knownId = (["warmup", "adaptive", "foundation", "advanced", "elite", "daily"] as string[]).includes(latest.routineId ?? "") ? latest.routineId as RoutineId : "warmup";
     const deduped = Array.from(new Map(runs.map((run) => [run.routineIndex ?? 0, run])).values());
     return { id, name: latest.routineName ?? "Routine", total: latest.routineTotal ?? deduped.length, date: latest.date, results: deduped, routine: getRoutine(knownId, history) };
-  }).sort((a, b) => b.date - a.date).slice(0, 3);
+  }).filter((run): run is RecentRun => run !== null).sort((a, b) => b.date - a.date).slice(0, 3);
 }
 
 function RoutinesPage() {
   const history = useHistory();
   const [active, setActive] = useState<Routine | null>(null);
+  const startRef = useRef<(() => void) | null>(null);
+  const launch = (routine: Routine) => { flushSync(() => setActive(routine)); startRef.current?.(); };
   const adaptive = getRoutine("adaptive", history);
   const recent = recentRoutineRuns(history);
 
-  if (active) return <RoutineRunner routine={active} onExit={() => setActive(null)} />;
+  if (active) return <RoutineRunner startRef={startRef} routine={active} onExit={() => setActive(null)} />;
 
   return (
     <div>
-      <PageHeader title="Routine Playlists" sub="Start once. Drills advance automatically after a five-second results pause, ending with one aggregate scorecard.">
-        <button className="btn btn-primary" onClick={() => setActive(PRE_RANKED_WARMUP)}><Play size={16} /> Start 10-min warmup</button>
+      <PageHeader title="Routine Playlists" sub="A complete session, already queued.">
+        <Button variant="primary" onClick={() => launch(PRE_RANKED_WARMUP)}><Play size={16} /> Start 10-min warmup</Button>
       </PageHeader>
-      <div className="space-y-8 p-6 md:p-10">
+      <div className="page-body space-y-8">
         <section>
-          <div className="mb-3 flex items-center gap-2"><ListOrdered size={17} className="text-primary" /><h2 className="font-display text-sm font-semibold uppercase tracking-widest">Pre-ranked warmup</h2></div>
-          <div className="max-w-2xl"><RoutineCard routine={PRE_RANKED_WARMUP} featured onStart={() => setActive(PRE_RANKED_WARMUP)} /></div>
+          <div className="mb-3 flex items-center gap-2"><ListOrdered size={17} className="text-muted-foreground" /><h2 className="font-display text-sm font-semibold uppercase tracking-widest">Pre-ranked warmup</h2></div>
+          <div className="w-full"><RoutineCard routine={PRE_RANKED_WARMUP} featured onStart={() => launch(PRE_RANKED_WARMUP)} /></div>
         </section>
         <section>
-          <div className="mb-3 flex items-center gap-2"><Sparkles size={17} className="text-primary" /><h2 className="font-display text-sm font-semibold uppercase tracking-widest">Adaptive & rank-targeted</h2></div>
-          <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-4">
-            <RoutineCard routine={adaptive} onStart={() => setActive(getRoutine("adaptive", history))} />
-            {RANKED_ROUTINES.map((routine) => <RoutineCard key={routine.id} routine={routine} onStart={() => setActive(routine)} />)}
+          <div className="mb-3 flex items-center gap-2"><Sparkles size={17} className="text-muted-foreground" /><h2 className="font-display text-sm font-semibold uppercase tracking-widest">Adaptive & rank-targeted</h2></div>
+          <div className="grid grid-cols-3 gap-4">
+            <RoutineCard routine={adaptive} onStart={() => launch(getRoutine("adaptive", history))} />
+            {RANKED_ROUTINES.map((routine) => <RoutineCard key={routine.id} routine={routine} onStart={() => launch(routine)} />)}
           </div>
         </section>
         {recent.length > 0 && <section>
           <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-widest">Recent routine runs</h2>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-3 gap-3">
             {recent.map((run) => {
               const summary = summarizeRoutine(run.routine, run.results);
               return <div key={run.id} className="panel p-4">
-                <div className="flex items-center gap-2"><CheckCircle2 size={16} className={run.results.length === run.total ? "text-success" : "text-muted-foreground"} /><h3 className="font-semibold">{run.name}</h3></div>
+                <div className="flex items-center gap-2"><CheckCircle2 size={16} className={run.results.length === run.total ? "text-foreground" : "text-muted-foreground"} /><h3 className="font-semibold">{run.name}</h3></div>
                 <div className="mt-1 text-xs text-muted-foreground">{new Date(run.date).toLocaleDateString()} · {run.results.length}/{run.total} drills</div>
                 <div className="metric mt-3 text-sm">Score {Math.round(summary.score)} · Accuracy {fmt.pct(summary.accuracy)}</div>
               </div>;

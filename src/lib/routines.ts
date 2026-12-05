@@ -1,8 +1,8 @@
-import { analyze } from "./coach";
+import { analyze, dailyPlan } from "./coach";
 import { getScenario } from "@/game/scenarios";
 import { mean, median, type Difficulty, type SessionResult } from "./store";
 
-export type RoutineId = "warmup" | "adaptive" | "foundation" | "advanced" | "elite";
+export type RoutineId = "warmup" | "adaptive" | "foundation" | "advanced" | "elite" | "daily";
 
 export interface RoutineStep {
   drillId: string;
@@ -96,6 +96,11 @@ export function adaptiveRoutine(history: SessionResult[]): Routine {
 
 export function getRoutine(id: RoutineId, history: SessionResult[]): Routine {
   if (id === "warmup") return PRE_RANKED_WARMUP;
+  if (id === "daily") return {
+    id: "daily", name: "Today's Training Plan", rank: "Personal plan",
+    description: "Complete the in-app drills, then finish your real-game practice in Valorant.",
+    steps: dailyPlan(analyze(history)).flatMap((block) => block.drill ? [step(block.drill, block.minutes * 60)] : []),
+  };
   if (id === "adaptive") return adaptiveRoutine(history);
   return RANKED_ROUTINES.find((routine) => routine.id === id) ?? PRE_RANKED_WARMUP;
 }

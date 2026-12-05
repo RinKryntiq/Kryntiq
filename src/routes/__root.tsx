@@ -11,6 +11,10 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { BarChart3, Crosshair, Gauge, LayoutGrid, Library, ListOrdered, Settings, Target } from "lucide-react";
 
+import { useHistory, useSettings } from "@/lib/store";
+import { cm360 } from "@/lib/sens";
+import { Button } from "@/components/ui-bits";
+
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -39,7 +43,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold text-foreground">This page didn't load</h1>
         <div className="mt-6 flex justify-center gap-2">
-          <button className="btn btn-primary" onClick={() => { router.invalidate(); reset(); }}>Try again</button>
+          <Button variant="primary" onClick={() => { router.invalidate(); reset(); }}>Try again</Button>
           <a href="/" className="btn btn-ghost">Go home</a>
         </div>
       </div>
@@ -62,7 +66,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" },
     ],
   }),
   shellComponent: RootShell,
@@ -98,25 +102,26 @@ const NAV = [
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [settings] = useSettings();
+  const history = useHistory();
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="flex min-h-screen flex-col md:flex-row">
-        <aside className="border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r">
-          <div className="flex items-center gap-2 px-5 py-5">
-            <span className="grid h-7 w-7 place-items-center rounded-sm bg-primary text-primary-foreground"><Crosshair size={16} /></span>
-            <span className="font-display text-lg font-bold tracking-wide">CROSSHAIR<span className="text-primary">LAB</span></span>
-          </div>
-          <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible">
-            {NAV.map((n) => (
-              <Link key={n.to} to={n.to} className="nav-link shrink-0" activeOptions={{ exact: n.to === "/" }}>
-                <n.icon size={16} /> {n.label}
-              </Link>
-            ))}
+      <div className="desktop-notice"><p>Crosshair Lab works on desktop with a mouse.</p></div>
+      <div className="desktop-app">
+        <aside className="app-sidebar">
+          <Link to="/" className="flex items-center gap-3 px-5 py-8 text-lg font-semibold"><Crosshair size={23} /><span>Crosshair Lab</span></Link>
+          <div className="label-caps px-5 pb-3">Training workspace</div>
+          <nav className="flex flex-col gap-1 px-3">
+            {NAV.map((n) => <Link key={n.to} to={n.to} className="nav-link" activeOptions={{ exact: n.to === "/" }}><n.icon size={17} />{n.label}</Link>)}
           </nav>
+          <div className="mt-auto border-t border-border p-5">
+            <div className="mb-2 flex items-center gap-2 text-sm"><Target size={15} />{settings.profile.game === "custom" ? "Custom profile" : settings.profile.game.toUpperCase()}</div>
+            <div className="metric text-xs text-muted-foreground">{settings.profile.sens} sens · {settings.profile.dpi} DPI</div>
+            <div className="mt-2 text-xs text-muted-foreground">{cm360(settings.profile).toFixed(2)} cm/360 · {history.length} sessions</div>
+            <div className="mt-4 text-xs text-muted-foreground">Saved on this device</div>
+          </div>
         </aside>
-        <main className="min-w-0 flex-1">
-          <Outlet />
-        </main>
+        <main className="app-main"><div className="page-content"><Outlet /></div></main>
       </div>
     </QueryClientProvider>
   );
