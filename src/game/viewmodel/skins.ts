@@ -94,6 +94,10 @@ export function getSkin(id: string | undefined): SkinDef {
   return SKINS.find((s) => s.id === id) ?? SKINS[0]!;
 }
 
+export type Hand = "right" | "left";
+/** +1 puts the weapon on the right of the screen, -1 mirrors it to the left (left-handed). */
+export const handSign = (hand: Hand | undefined): 1 | -1 => (hand === "left" ? -1 : 1);
+
 export type ViewmodelWeapon = "long" | "compact";
 
 /** The two existing training presets map to two original rifle silhouettes. */

@@ -2,8 +2,8 @@
 // 2D game canvas. three.js is only loaded (dynamic import) when the viewmodel is enabled.
 import * as THREE from "three";
 import { bobOffset, inspectPose, INSPECT_SECONDS, RecoilSpring, Sway } from "./anim";
-import { buildViewmodel, type ViewmodelParts } from "./model";
-import { getSkin, type ViewmodelWeapon } from "./skins";
+import { applyHand, buildViewmodel, type ViewmodelParts } from "./model";
+import { getSkin, handSign, type Hand, type ViewmodelWeapon } from "./skins";
 
 export interface ViewmodelState {
   yaw: number; // camera yaw/pitch in degrees
@@ -15,6 +15,7 @@ export interface ViewmodelState {
 export interface ViewmodelOptions {
   skin: string;
   weapon: ViewmodelWeapon;
+  hand?: Hand;
   getState?: () => ViewmodelState;
   /** Settings preview: slowly turns the weapon and ignores camera input. */
   preview?: boolean;
@@ -126,14 +127,18 @@ export class Viewmodel {
       this.parts.dispose();
     }
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
-    this.parts.root.position.set(BASE.x, BASE.y, BASE.z);
+    this.parts.root.position.set(BASE.x * handSign(this.o.hand), BASE.y, BASE.z);
     this.parts.muzzle.add(this.flash, this.flashLight);
-    this.parts.root.scale.setScalar(this.o.preview ? 1 : SCALE);
+    applyHand(this.parts.root, this.o.hand, this.o.preview ? 1 : SCALE);
     this.camera.add(this.parts.root);
   }
 
   setSkin(id: string) {
     this.o = { ...this.o, skin: id };
+    this.build();
+  }
+  setHand(hand: Hand) {
+    this.o = { ...this.o, hand };
     this.build();
   }
   setWeapon(weapon: ViewmodelWeapon) {
@@ -202,7 +207,11 @@ export class Viewmodel {
       gun.rotation.x += 0.12;
       root.position.set(0.02, 0.02, -0.72);
     } else {
-      root.position.set(BASE.x + this.sway.x + bob.x, BASE.y + this.sway.y + bob.y, BASE.z);
+      root.position.set(
+        BASE.x * handSign(this.o.hand) + this.sway.x + bob.x,
+        BASE.y + this.sway.y + bob.y,
+        BASE.z,
+      );
     }
 
     // muzzle flash + skin glow pulse

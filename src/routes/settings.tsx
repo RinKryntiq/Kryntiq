@@ -80,6 +80,19 @@ function SettingsPage() {
           <div className="grid gap-6 grid-cols-2">
             <div className="space-y-4">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.viewmodel.enabled} onChange={(e) => set({ ...s, viewmodel: { ...s.viewmodel, enabled: e.target.checked } })} /> Show first-person hand and weapon</label>
+              <div role="group" aria-label="Weapon hand" className="flex gap-2">
+                {(["right", "left"] as const).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    aria-pressed={s.viewmodel.hand === h}
+                    onClick={() => set({ ...s, viewmodel: { ...s.viewmodel, hand: h } })}
+                    className="flex-1 rounded-md border border-border p-2 text-sm aria-pressed:border-primary aria-pressed:bg-surface"
+                  >
+                    {h === "right" ? "Right-handed" : "Left-handed"}
+                  </button>
+                ))}
+              </div>
               <div role="group" aria-label="Weapon skin" className="grid gap-2">
                 {SKINS.map((k) => (
                   <button key={k.id} type="button" aria-pressed={s.viewmodel.skin === k.id} onClick={() => set({ ...s, viewmodel: { ...s.viewmodel, skin: k.id } })}
@@ -91,7 +104,7 @@ function SettingsPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} />
+              <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} hand={s.viewmodel.hand} />
               <p className="text-xs text-muted-foreground">Model follows your Vandal/Phantom training preset (Gameplay tab). Press F in a drill to inspect it. Set Gunshot to “Match my skin” in the Feedback tab to give each skin its own sound. All skins and sounds are original.</p>
             </div>
           </div>

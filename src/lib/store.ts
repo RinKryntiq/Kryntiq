@@ -21,7 +21,7 @@ export interface Settings {
   movement: { maxSpeed: number; accel: number; friction: number; accurateFraction: number; moveSpread: number };
   feedback: FeedbackSettings;
   /** First-person weapon: shown over the game, skin picked in Settings → Display. */
-  viewmodel: { enabled: boolean; skin: string };
+  viewmodel: { enabled: boolean; skin: string; hand: "right" | "left" };
   combat: { weapon: TapWeapon; resetMs: number; tapGuide: boolean; movementGuide: boolean };
 }
 
@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   headGuides: true,
   movement: { maxSpeed: 5.4, accel: 45, friction: 30, accurateFraction: 0.25, moveSpread: 4 },
   feedback: { sound: true, volume: 0.5, profile: "ping", missSound: false, streakPitch: true, hitmarkers: true, particles: true, shotSound: "skin", killSound: "off" },
-  viewmodel: { enabled: true, skin: "graphite" },
+  viewmodel: { enabled: true, skin: "graphite", hand: "right" },
   combat: { weapon: "vandal", resetMs: 400, tapGuide: true, movementGuide: true },
 };
 

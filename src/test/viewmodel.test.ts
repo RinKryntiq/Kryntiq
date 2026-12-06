@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bobOffset, INSPECT_SECONDS, inspectPose, RecoilSpring, Sway } from "@/game/viewmodel/anim";
-import { buildViewmodel } from "@/game/viewmodel/model";
+import { applyHand, buildViewmodel } from "@/game/viewmodel/model";
 import {
   DEFAULT_SKIN_ID,
   getSkin,
+  handSign,
   resolveShotSound,
   SKINS,
   weaponShape,
@@ -138,7 +139,11 @@ describe("skins", () => {
   });
 
   it("is on by default and matches the gunshot to the skin", () => {
-    expect(DEFAULT_SETTINGS.viewmodel).toEqual({ enabled: true, skin: DEFAULT_SKIN_ID });
+    expect(DEFAULT_SETTINGS.viewmodel).toEqual({
+      enabled: true,
+      skin: DEFAULT_SKIN_ID,
+      hand: "right",
+    });
     expect(DEFAULT_SETTINGS.feedback.shotSound).toBe("skin");
   });
 });
@@ -190,5 +195,64 @@ describe("Viewmodel renderer", () => {
     expect(
       Viewmodel.create(document.createElement("canvas"), { skin: "aurora", weapon: "long" }),
     ).toBeNull();
+  });
+});
+
+describe("left-handed viewmodel", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    localStorage.clear();
+  });
+
+  const centreX = (hand: "right" | "left") => {
+    const parts = buildViewmodel(getSkin("graphite"), "long");
+    applyHand(parts.root, hand, 0.8);
+    parts.root.position.set(0.25 * handSign(hand), -0.24, -0.52);
+    parts.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(parts.root);
+    return { box, centre: (box.min.x + box.max.x) / 2, parts };
+  };
+
+  it("maps the setting to a mirror sign, defaulting to right-handed", () => {
+    expect(handSign("right")).toBe(1);
+    expect(handSign("left")).toBe(-1);
+    expect(handSign(undefined)).toBe(1);
+  });
+
+  it("puts the weapon on the left of the screen, mirrored, with the same size", () => {
+    const right = centreX("right");
+    const left = centreX("left");
+    expect(right.centre).toBeGreaterThan(0);
+    expect(left.centre).toBeLessThan(0);
+    expect(left.centre).toBeCloseTo(-right.centre, 5);
+    const size = (b: THREE.Box3) => b.max.x - b.min.x;
+    expect(size(left.box)).toBeCloseTo(size(right.box), 5);
+    // mirrored, not rotated: still points away from the camera
+    expect(left.parts.muzzle.getWorldPosition(new THREE.Vector3()).z).toBeLessThan(-0.6);
+  });
+
+  // the settings reader caches per module instance, so load a fresh copy for each saved-settings case
+  const freshSnapshot = async () => {
+    vi.resetModules();
+    return (await import("@/lib/store")).getSettingsSnapshot();
+  };
+
+  it("falls back to right-handed for settings saved before the option existed", async () => {
+    const old = { ...DEFAULT_SETTINGS, viewmodel: { enabled: true, skin: "ember" } };
+    localStorage.setItem("aimlab.settings.v1", JSON.stringify(old));
+    const s = await freshSnapshot();
+    expect(s.viewmodel.hand).toBe("right");
+    expect(s.viewmodel.skin).toBe("ember");
+  });
+
+  it("keeps a saved left-handed choice", async () => {
+    localStorage.setItem(
+      "aimlab.settings.v1",
+      JSON.stringify({
+        ...DEFAULT_SETTINGS,
+        viewmodel: { enabled: true, skin: "frost", hand: "left" },
+      }),
+    );
+    expect((await freshSnapshot()).viewmodel.hand).toBe("left");
   });
 });

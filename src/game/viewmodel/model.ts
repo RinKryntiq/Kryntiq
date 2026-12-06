@@ -1,7 +1,7 @@
 // Builds the first-person hand + rifle from primitives. The design is original (generic rifle
 // silhouettes, simple gloved hands) and is tinted/patterned by a SkinDef.
 import * as THREE from "three";
-import type { SkinDef, ViewmodelWeapon } from "./skins";
+import { handSign, type Hand, type SkinDef, type ViewmodelWeapon } from "./skins";
 
 export interface ViewmodelParts {
   root: THREE.Group; // positioned in front of the camera
@@ -260,4 +260,9 @@ export function buildViewmodel(skin: SkinDef, weapon: ViewmodelWeapon): Viewmode
       for (const d of disposables) d.dispose();
     },
   };
+}
+
+/** Scales the model and mirrors it for left-handed play (three.js flips the face winding itself). */
+export function applyHand(root: THREE.Object3D, hand: Hand | undefined, scale: number) {
+  root.scale.set(handSign(hand) * scale, scale, scale);
 }

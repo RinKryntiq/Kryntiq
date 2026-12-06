@@ -317,7 +317,10 @@ describe("Weapon viewmodel hook", () => {
     }) {
       seen.push(this.s.shotSound);
     });
-    const settings = { ...DEFAULT_SETTINGS, viewmodel: { enabled: true, skin: "aurora" } };
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      viewmodel: { enabled: true, skin: "aurora", hand: "right" as const },
+    };
     const e = make("burst-reset", 7, settings);
     shoot(e);
     expect(seen).toEqual(["plasma"]);
