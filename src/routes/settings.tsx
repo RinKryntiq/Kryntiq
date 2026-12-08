@@ -23,7 +23,11 @@ export const Route = createFileRoute("/settings")({
 });
 
 function Num({ v, on, step = 1, min, max }: { v: number; on: (n: number) => void; step?: number; min?: number; max?: number }) {
-  return <input className="field" type="number" step={step} min={min} max={max} value={v} onChange={(e) => { const n = Number(e.target.value); if (isFinite(n)) on(n); }} />;
+  return <input className="field" type="number" step={step} min={min} max={max} value={v} onChange={(e) => {
+    if (e.target.value.trim() === "") return;
+    const n = Number(e.target.value);
+    if (Number.isFinite(n)) on(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)));
+  }} />;
 }
 
 function SettingsPage() {
