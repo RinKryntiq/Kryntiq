@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { bobOffset, inspectPose, INSPECT_SECONDS, RecoilSpring, Sway } from "./anim";
 import { applyHand, buildViewmodel, type ViewmodelParts } from "./model";
 import { getSkin, handSign, type Hand, type ViewmodelWeapon } from "./skins";
+import { selectedLocalModel, subscribeLocalModels, type LocalModelSlot } from "@/lib/local-models";
 
 export interface ViewmodelState {
   yaw: number; // camera yaw/pitch in degrees
@@ -63,6 +64,10 @@ export class Viewmodel {
   private lastPitch = 0;
   private w = 0;
   private h = 0;
+  private localRoot: THREE.Group | null = null;
+  private localGeneration = 0;
+  private unsubscribeLocal: (() => void) | null = null;
+  private disposed = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -86,6 +91,8 @@ export class Viewmodel {
 
     this.flash = this.makeFlash();
     this.build();
+    this.unsubscribeLocal = subscribeLocalModels(() => { void this.loadLocalModels(); });
+    void this.loadLocalModels();
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -126,11 +133,90 @@ export class Viewmodel {
       this.camera.remove(this.parts.root);
       this.parts.dispose();
     }
+    this.clearLocalModels();
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
+    if (selectedLocalModel("weapon") || selectedLocalModel("arm")) void this.loadLocalModels();
     this.parts.root.position.set(BASE.x * handSign(this.o.hand), BASE.y, BASE.z);
     this.parts.muzzle.add(this.flash, this.flashLight);
     applyHand(this.parts.root, this.o.hand, this.o.preview ? 1 : SCALE);
     this.camera.add(this.parts.root);
+  }
+
+  /** Load only the chosen visible asset root from a multi-variant GLB. */
+  private async readLocalModel(file: File, slot: LocalModelSlot): Promise<THREE.Object3D> {
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const data = await file.arrayBuffer();
+    const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+      new GLTFLoader().parse(data, "", resolve, reject);
+    });
+    const roots = gltf.scene.children;
+    const name = file.name.toLowerCase();
+    const token = slot === "arm" ? "FP_" : name.includes("kuronami") ? "Ninja" : name.includes("prelude") ? "DemonStone" : name.includes("rogue") ? "Rogue" : "";
+    const chosen = roots.find((o) => token && o.name.includes(token) && (slot === "arm" || !o.name.includes("Magazine") && !o.name.includes("RedDot")))
+      ?? roots.find((o) => slot === "arm" ? o.name.startsWith("FP_") : o.name.startsWith("GN_AK_") && !o.name.includes("Magazine"))
+      ?? roots[0];
+    if (!chosen) throw new Error("This GLB has no visible model.");
+    chosen.removeFromParent();
+    // glTF models have varying export units and origins; normalize them to the existing rig.
+    chosen.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(chosen);
+    if (!bounds.isEmpty()) {
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const longest = Math.max(size.x, size.y, size.z, 0.0001);
+      const factor = (slot === "arm" ? 0.9 : 1.05) / longest;
+      chosen.scale.multiplyScalar(factor);
+      chosen.position.addScaledVector(center, -factor);
+    }
+    return chosen;
+  }
+
+  private clearLocalModels() {
+    if (!this.localRoot) return;
+    this.parts.gun.remove(this.localRoot);
+    this.localRoot.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const map = (mat as THREE.MeshStandardMaterial).map;
+        map?.dispose();
+        mat.dispose();
+      }
+    });
+    this.localRoot = null;
+  }
+
+  private async loadLocalModels() {
+    const generation = ++this.localGeneration;
+    const weapon = selectedLocalModel("weapon");
+    const arm = selectedLocalModel("arm");
+    if (!weapon && !arm) {
+      this.clearLocalModels();
+      this.parts.gun.children.forEach((child) => { child.visible = true; });
+      return;
+    }
+    try {
+      const loaded = await Promise.all([
+        weapon ? this.readLocalModel(weapon, "weapon") : Promise.resolve(null),
+        arm ? this.readLocalModel(arm, "arm") : Promise.resolve(null),
+      ]);
+      if (this.disposed || generation !== this.localGeneration) return;
+      this.clearLocalModels();
+      // Replace the primitive weapon/arms while retaining animation, recoil and fallback.
+      this.parts.gun.children.forEach((child) => { child.visible = false; });
+      const root = new THREE.Group();
+      for (const object of loaded) if (object) root.add(object);
+      this.parts.gun.add(root);
+      this.localRoot = root;
+    } catch (error) {
+      console.warn("Local GLB could not be loaded; keeping the original weapon.", error);
+      if (generation === this.localGeneration && !this.disposed) {
+        this.clearLocalModels();
+        this.parts.gun.children.forEach((child) => { child.visible = true; });
+      }
+    }
   }
 
   setSkin(id: string) {
@@ -232,6 +318,10 @@ export class Viewmodel {
   static readonly INSPECT_SECONDS = INSPECT_SECONDS;
 
   destroy() {
+    this.disposed = true;
+    this.localGeneration++;
+    this.unsubscribeLocal?.();
+    this.clearLocalModels();
     cancelAnimationFrame(this.raf);
     this.parts.dispose();
     this.flashTex?.dispose();
