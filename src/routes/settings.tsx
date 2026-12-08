@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { selectLocalModel } from "@/lib/local-models";
 import { Button, Field, PageHeader, Section, Seg } from "@/components/ui-bits";
 import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
 import { CrosshairCanvas, CrosshairImporter } from "@/components/CrosshairImporter";
@@ -32,6 +33,17 @@ function Num({ v, on, step = 1, min, max }: { v: number; on: (n: number) => void
 
 function SettingsPage() {
   const [tab, setTab] = useState("Crosshair");
+  const [modelNames, setModelNames] = useState<{ weapon: string; arm: string }>({ weapon: "", arm: "" });
+  const [modelError, setModelError] = useState("");
+  const chooseModel = (slot: "weapon" | "arm", file: File | null) => {
+    try {
+      selectLocalModel(slot, file);
+      setModelNames((old) => ({ ...old, [slot]: file?.name ?? "" }));
+      setModelError("");
+    } catch (error) {
+      setModelError(error instanceof Error ? error.message : "Could not open that GLB.");
+    }
+  };
   const [s, set] = useSettings();
   const c = s.crosshair;
   const ch = (p: Partial<typeof c>) => set({ ...s, crosshair: { ...c, ...p } });
@@ -109,7 +121,16 @@ function SettingsPage() {
             </div>
             <div className="space-y-2">
               <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} hand={s.viewmodel.hand} />
-              <p className="text-xs text-muted-foreground">Model follows your Vandal/Phantom training preset (Gameplay tab). Press F in a drill to inspect it. Set Gunshot to “Match my skin” in the Feedback tab to give each skin its own sound. All skins and sounds are original.</p>
+              <p className="text-xs text-muted-foreground">Model follows your Vandal/Phantom training preset (Gameplay tab). Press F in a drill to inspect it. Set Gunshot to “Match my skin” in the Feedback tab to give each skin its own sound. All built-in skins and sounds are original.</p>
+              <div className="space-y-3 rounded-md border border-border p-3">
+                <div className="label-caps">Optional local GLB models</div>
+                {(["weapon", "arm"] as const).map((slot) => <div key={slot} className="flex items-center gap-2 text-xs">
+                  <label className="min-w-0 flex-1 capitalize">{slot} <input className="mt-1 block w-full text-xs" type="file" accept=".glb,model/gltf-binary" onChange={(e) => chooseModel(slot, e.target.files?.[0] ?? null)} /></label>
+                  {modelNames[slot] && <Button onClick={() => chooseModel(slot, null)}>Clear</Button>}
+                </div>)}
+                <p className="text-xs text-muted-foreground">Loads only in this browser session. Large files may take time and slow down WebGL. Use models you have permission to use; files are not uploaded to the server.</p>
+                {modelError && <p role="alert" className="text-xs text-destructive">{modelError}</p>}
+              </div>
             </div>
           </div>
         </Section></div>
