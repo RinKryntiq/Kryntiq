@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SessionResult } from "./store";
 
-export const drillIds = ["precision", "passive", "flick", "vertical", "tracking", "track-switch", "target-switch", "click-timing", "angle-switch", "reaction", "crosshair-placement", "pre-aim", "angle-clearing", "first-bullet", "movement"] as const;
+export const drillIds = ["precision", "passive", "flick", "vertical", "tracking", "track-switch", "target-switch", "click-timing", "angle-switch", "reaction", "crosshair-placement", "pre-aim", "angle-clearing", "first-bullet", "movement", "burst-reset", "strafe-duel", "peek-duel", "move-calibrate"] as const;
 const nullableMetric = z.number().finite().nonnegative().nullable();
 export const sessionEvidenceSchema = z.object({
   id: z.string().min(1).max(100), drillId: z.enum(drillIds),
