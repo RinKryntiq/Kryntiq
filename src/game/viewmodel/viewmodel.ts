@@ -5,6 +5,7 @@ import { bobOffset, inspectPose, INSPECT_SECONDS, RecoilSpring, Sway } from "./a
 import { applyHand, buildViewmodel, type ViewmodelParts } from "./model";
 import { getSkin, handSign, type Hand, type ViewmodelWeapon } from "./skins";
 import { selectedLocalModel, subscribeLocalModels, type LocalModelSlot } from "@/lib/local-models";
+import { compactGlb } from "./compact-glb";
 
 export interface ViewmodelState {
   yaw: number; // camera yaw/pitch in degrees
@@ -68,6 +69,7 @@ export class Viewmodel {
   private localGeneration = 0;
   private unsubscribeLocal: (() => void) | null = null;
   private disposed = false;
+  private lastRendered = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -92,7 +94,6 @@ export class Viewmodel {
     this.flash = this.makeFlash();
     this.build();
     this.unsubscribeLocal = subscribeLocalModels(() => { void this.loadLocalModels(); });
-    void this.loadLocalModels();
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -129,52 +130,76 @@ export class Viewmodel {
   }
 
   private build() {
+    // Skin/hand changes must not re-decode a 100 MB GLB already in memory.
+    const imported = this.localRoot;
     if (this.parts) {
-      this.clearLocalModels();
+      if (imported) this.parts.gun.remove(imported);
       this.camera.remove(this.parts.root);
       this.parts.dispose();
     }
+    this.localRoot = imported;
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
-    if (selectedLocalModel("weapon") || selectedLocalModel("arm")) void this.loadLocalModels();
     this.parts.root.position.set(BASE.x * handSign(this.o.hand), BASE.y, BASE.z);
     this.parts.muzzle.add(this.flash, this.flashLight);
     applyHand(this.parts.root, this.o.hand, this.o.preview ? 1 : SCALE);
     this.camera.add(this.parts.root);
+    if (imported) {
+      this.parts.gun.add(imported);
+      this.applyLocalVisibility();
+    } else if (selectedLocalModel("weapon") || selectedLocalModel("arm")) {
+      void this.loadLocalModels();
+    }
   }
 
-  /** Load only the chosen visible asset root from a multi-variant GLB. */
+  private applyLocalVisibility() {
+    const weapon = !!selectedLocalModel("weapon");
+    const arm = !!selectedLocalModel("arm");
+    const [body, right, left, muzzle] = this.parts.gun.children;
+    if (body) body.visible = !weapon;
+    if (right) right.visible = !arm;
+    if (left) left.visible = !arm;
+    if (muzzle) muzzle.visible = true;
+  }
+
+  /** Reduce file size before decoding; position imported parts below/right of the reticle. */
   private async readLocalModel(file: File, slot: LocalModelSlot): Promise<THREE.Object3D> {
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-    const data = await file.arrayBuffer();
+    const source = await file.arrayBuffer();
+    const data = compactGlb(source, slot, file.name);
     const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
       new GLTFLoader().parse(data, "", resolve, reject);
     });
-    const roots = gltf.scene.children;
-    const name = file.name.toLowerCase();
-    const token = slot === "arm" ? "FP_" : name.includes("kuronami") ? "Ninja" : name.includes("prelude") ? "DemonStone" : name.includes("rogue") ? "Rogue" : "";
-    const chosen = roots.find((o) => token && o.name.includes(token) && (slot === "arm" || !o.name.includes("Magazine") && !o.name.includes("RedDot")))
-      ?? roots.find((o) => slot === "arm" ? o.name.startsWith("FP_") : o.name.startsWith("GN_AK_") && !o.name.includes("Magazine"))
-      ?? roots[0];
-    if (!chosen) throw new Error("This GLB has no visible model.");
+    const chosen = gltf.scene.children[0];
+    if (!chosen) throw new Error("The GLB has no visible model.");
     chosen.removeFromParent();
-    // glTF models have varying export units and origins; normalize them to the existing rig.
-    chosen.updateWorldMatrix(true, true);
-    const bounds = new THREE.Box3().setFromObject(chosen);
-    if (!bounds.isEmpty()) {
-      const size = bounds.getSize(new THREE.Vector3());
-      const center = bounds.getCenter(new THREE.Vector3());
-      const longest = Math.max(size.x, size.y, size.z, 0.0001);
-      const factor = (slot === "arm" ? 0.9 : 1.05) / longest;
-      chosen.scale.multiplyScalar(factor);
-      chosen.position.addScaledVector(center, -factor);
+    // Use a pivot rather than modifying imported skinned mesh/root transforms.
+    const normalized = new THREE.Group();
+    normalized.add(chosen);
+    normalized.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(normalized);
+    if (bounds.isEmpty()) throw new Error("The GLB contains no visible geometry.");
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const maxSize = Math.max(size.x, size.y, size.z, 0.0001);
+    const factor = (slot === "arm" ? 0.37 : 0.68) / maxSize;
+    normalized.scale.setScalar(factor);
+    normalized.position.copy(center).multiplyScalar(-factor);
+
+    const placed = new THREE.Group();
+    placed.add(normalized);
+    if (slot === "arm") {
+      placed.position.set(0.20, -0.28, -0.85);
+      placed.rotation.z = -0.18;
+    } else {
+      placed.position.set(0.10, -0.13, -0.73);
+      // Imported Vandal assets often have their long axis on X rather than Z.
+      placed.rotation.y = size.x > size.z * 1.25 ? -0.7 : -0.15;
     }
-    return chosen;
+    return placed;
   }
 
-  private clearLocalModels() {
-    if (!this.localRoot) return;
-    this.parts.gun.remove(this.localRoot);
-    this.localRoot.traverse((obj) => {
+  private disposeImported(root: THREE.Object3D) {
+    root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       obj.geometry?.dispose();
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -185,7 +210,14 @@ export class Viewmodel {
         mat.dispose();
       }
     });
+  }
+
+  private clearLocalModels() {
+    if (!this.localRoot) return;
+    this.parts.gun.remove(this.localRoot);
+    this.disposeImported(this.localRoot);
     this.localRoot = null;
+    this.w = 0;
   }
 
   private async loadLocalModels() {
@@ -203,17 +235,19 @@ export class Viewmodel {
         weapon ? this.readLocalModel(weapon, "weapon") : Promise.resolve(null),
         arm ? this.readLocalModel(arm, "arm") : Promise.resolve(null),
       ]);
-      if (this.disposed || generation !== this.localGeneration) return;
+      if (this.disposed || generation !== this.localGeneration) {
+        for (const object of loaded) if (object) this.disposeImported(object);
+        return;
+      }
       this.clearLocalModels();
-      // Replace only the imported slots, preserving the original model for unused slots.
-      this.parts.gun.children.forEach((child) => {
-        child.visible = child === this.parts.muzzle || (child === this.parts.gun.children[0] ? !weapon : !arm);
-      });
+      // Replace only the slots that have imports; keep originals as a fallback.
+      this.applyLocalVisibility();
       const root = new THREE.Group();
       for (const object of loaded) if (object) root.add(object);
       this.parts.gun.add(root);
       this.localRoot = root;
-      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Local GLB models loaded." }));
+      this.w = 0; // Force lower pixel density when detailed imports are active.
+      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Local GLB models loaded (optimized)." }));
     } catch (error) {
       console.warn("Local GLB could not be loaded; keeping the original weapon.", error);
       window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "GLB could not be loaded; using the original model." }));
@@ -252,7 +286,8 @@ export class Viewmodel {
     if (!w || !h || (w === this.w && h === this.h)) return;
     this.w = w;
     this.h = h;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Large GLB textures are GPU-heavy; render them at native-ish resolution.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.localRoot ? 1 : 2));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -260,6 +295,9 @@ export class Viewmodel {
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
+    // GLB rendering has a separate budget; the 2D aim engine stays responsive.
+    if (this.localRoot && this.lastRendered && now - this.lastRendered < 1000 / 50) return;
+    this.lastRendered = now;
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016);
     this.last = now;
     this.time += dt;
