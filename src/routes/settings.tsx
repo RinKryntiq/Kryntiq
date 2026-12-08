@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { selectLocalModel } from "@/lib/local-models";
 import { Button, Field, PageHeader, Section, Seg } from "@/components/ui-bits";
 import { DEFAULT_SETTINGS, useSettings, type Difficulty } from "@/lib/store";
@@ -35,6 +35,12 @@ function SettingsPage() {
   const [tab, setTab] = useState("Crosshair");
   const [modelNames, setModelNames] = useState<{ weapon: string; arm: string }>({ weapon: "", arm: "" });
   const [modelError, setModelError] = useState("");
+  const [modelStatus, setModelStatus] = useState("");
+  useEffect(() => {
+    const onStatus = (event: Event) => setModelStatus((event as CustomEvent<string>).detail);
+    window.addEventListener("kryntiq:model-status", onStatus);
+    return () => window.removeEventListener("kryntiq:model-status", onStatus);
+  }, []);
   const chooseModel = (slot: "weapon" | "arm", file: File | null) => {
     try {
       selectLocalModel(slot, file);
@@ -129,6 +135,7 @@ function SettingsPage() {
                   {modelNames[slot] && <Button onClick={() => chooseModel(slot, null)}>Clear</Button>}
                 </div>)}
                 <p className="text-xs text-muted-foreground">Loads only in this browser session. Large files may take time and slow down WebGL. Use models you have permission to use; files are not uploaded to the server.</p>
+                {modelStatus && <p role="status" className="text-xs text-muted-foreground">{modelStatus}</p>}
                 {modelError && <p role="alert" className="text-xs text-destructive">{modelError}</p>}
               </div>
             </div>
