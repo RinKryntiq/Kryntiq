@@ -197,6 +197,7 @@ export class Viewmodel {
       this.parts.gun.children.forEach((child) => { child.visible = true; });
       return;
     }
+    window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Loading local GLB models…" }));
     try {
       const loaded = await Promise.all([
         weapon ? this.readLocalModel(weapon, "weapon") : Promise.resolve(null),
@@ -212,8 +213,10 @@ export class Viewmodel {
       for (const object of loaded) if (object) root.add(object);
       this.parts.gun.add(root);
       this.localRoot = root;
+      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Local GLB models loaded." }));
     } catch (error) {
       console.warn("Local GLB could not be loaded; keeping the original weapon.", error);
+      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "GLB could not be loaded; using the original model." }));
       if (generation === this.localGeneration && !this.disposed) {
         this.clearLocalModels();
         this.parts.gun.children.forEach((child) => { child.visible = true; });
