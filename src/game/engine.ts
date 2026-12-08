@@ -372,6 +372,8 @@ export class Engine {
   }
 
   private shoot() {
+    // Mouse events can arrive between frames: ray casts must use the latest view angles.
+    this.basis();
     if (this.impl.beforeShot && this.impl.beforeShot(this)) return;
     const mv = this.o.settings.movement;
     const moving = !movementAccurate(this.speedNow, mv.maxSpeed, mv.accurateFraction);
