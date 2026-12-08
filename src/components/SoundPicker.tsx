@@ -54,6 +54,7 @@ export function SoundPicker({
     await removeSound(slot);
     setName(null);
     setError(null);
+    // The saved audio mode may still be custom; the built-in fallback will play.
   };
 
   const test = async () => {
