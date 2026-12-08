@@ -219,7 +219,7 @@ export class Viewmodel {
       // Turn their barrel toward the camera's -Z forward direction, keeping
       // enough of the side visible for a natural FPS weapon perspective.
       placed.position.set(0.05, -0.10, -0.47);
-      placed.rotation.set(0.04, size.x > size.z * 1.25 ? -1.26 : -0.15, -0.09);
+      placed.rotation.set(0.04, size.x > size.z * 1.25 ? -1.03 : -0.15, -0.09);
     }
     return placed;
   }
@@ -407,7 +407,7 @@ export class Viewmodel {
         // rifles broadside and made them look like they were floating sideways.
         gun.rotation.y = 0.07;
         gun.rotation.x += 0.045;
-        root.position.set(0.16 * handSign(this.o.hand), -0.13, -0.65);
+        root.position.set(0.16 * handSign(this.o.hand), -0.13, -0.35);
       } else {
         gun.rotation.y = Math.sin(this.time * 0.7) * 0.35;
         gun.rotation.x += 0.12;
