@@ -126,7 +126,7 @@ function SettingsPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} hand={s.viewmodel.hand} />
+              {tab === "Display" && <ViewmodelPreview skin={getSkin(s.viewmodel.skin).id} weapon={s.combat.weapon} hand={s.viewmodel.hand} />}
               <p className="text-xs text-muted-foreground">Model follows your Vandal/Phantom training preset (Gameplay tab). Press F in a drill to inspect it. Set Gunshot to “Match my skin” in the Feedback tab to give each skin its own sound. All built-in skins and sounds are original.</p>
               <div className="space-y-3 rounded-md border border-border p-3">
                 <div className="label-caps">Optional local GLB models</div>
