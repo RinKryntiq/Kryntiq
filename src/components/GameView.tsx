@@ -186,6 +186,7 @@ export function GameView({
   const start = () => engineRef.current?.lock();
   const restart = () => {
     setResult(null);
+    setPhase("ready");
     setRunKey((k) => k + 1);
   };
   const fullscreen = () => {
