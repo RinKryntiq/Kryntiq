@@ -32,3 +32,11 @@ No account needed: settings and history are stored in localStorage. Only the opt
 - `src/game/scenarios.ts` — drill definitions (spawn/update/hit hooks).
 - `src/lib/sens.ts` — sensitivity math. `src/lib/store.ts` — localStorage store. `src/lib/coach.ts` — coaching rules.
 - `src/game/mechanics.ts` — pure recoil, bot, hold-drift and calibration logic. `src/lib/routines.ts` — routine definitions and aggregate math. `src/routes/*` — Dashboard, Play, Library, Routines, Calibration, Stats, Plan, Settings.
+
+## Optional local GLB viewmodels
+
+The existing original 3D gun, arm, five skins, and UI remain the default. To preview your own models without uploading them, open **Settings → Display → Optional local GLB models**, choose a `.glb` for the **weapon** and/or **arm**, then start a drill. Imports are temporary for the current browser session and do not sync to GitHub, the server, or other devices. Each file is limited to 160 MiB. The loader picks one visible variant from multi-variant GLBs, normalizes its size, and applies the existing fire/inspect/bob animation to the rig. Files with incompatible rigs, orientations, or materials may need preparation in Blender; imported models do not include animation clips. You must have permission to use any imported models; do not commit or deploy extracted third-party game assets.
+
+## Weapon timing approximation
+
+First-Bullet Accuracy, Burst & Reset, movement and duel drills now enforce an approximate weapon firing interval (Vandal 9.75 shots/s, Phantom 11 shots/s). Other aim drills stay uncapped. These rates and simulated movement, recoil and hit detection do **not** reproduce Riot's gameplay engine, networking, spread tables or hit registration.
