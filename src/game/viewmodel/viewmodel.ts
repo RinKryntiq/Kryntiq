@@ -130,10 +130,10 @@ export class Viewmodel {
 
   private build() {
     if (this.parts) {
+      this.clearLocalModels();
       this.camera.remove(this.parts.root);
       this.parts.dispose();
     }
-    this.clearLocalModels();
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
     if (selectedLocalModel("weapon") || selectedLocalModel("arm")) void this.loadLocalModels();
     this.parts.root.position.set(BASE.x * handSign(this.o.hand), BASE.y, BASE.z);
@@ -204,8 +204,10 @@ export class Viewmodel {
       ]);
       if (this.disposed || generation !== this.localGeneration) return;
       this.clearLocalModels();
-      // Replace the primitive weapon/arms while retaining animation, recoil and fallback.
-      this.parts.gun.children.forEach((child) => { child.visible = false; });
+      // Replace only the imported slots, preserving the original model for unused slots.
+      this.parts.gun.children.forEach((child) => {
+        child.visible = child === this.parts.muzzle || (child === this.parts.gun.children[0] ? !weapon : !arm);
+      });
       const root = new THREE.Group();
       for (const object of loaded) if (object) root.add(object);
       this.parts.gun.add(root);
