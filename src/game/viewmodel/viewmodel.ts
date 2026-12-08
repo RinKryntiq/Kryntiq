@@ -156,18 +156,19 @@ export class Viewmodel {
 
   private applyLocalVisibility() {
     const [body, right, left, muzzle] = this.parts.gun.children;
+    // These box/cylinder hands belong to the primitive gun rig, not to the
+    // glTF rifle. Leaving them visible produces the two detached tubes shown
+    // in the screenshot. Don't show an unrigged hand as if it were attached.
     if (body) body.visible = !this.importedWeapon;
     if (right) {
-      right.visible = !this.importedArm;
-      // An imported rifle's receiver/grip sits further forward than the primitive's.
-      // Move the existing posed right glove to the pistol grip instead of leaving it detached.
-      right.position.set(this.importedWeapon ? 0.01 : 0, this.importedWeapon ? -0.055 : 0, this.importedWeapon ? -0.66 : 0);
+      right.visible = !this.importedWeapon && !this.importedArm;
+      right.position.set(0, 0, 0);
     }
     if (left) {
-      left.visible = !this.importedArm;
-      left.position.set(this.importedWeapon ? 0.01 : 0, this.importedWeapon ? -0.08 : 0, this.importedWeapon ? -0.42 : 0);
+      left.visible = !this.importedWeapon && !this.importedArm;
+      left.position.set(0, 0, 0);
     }
-    if (muzzle) muzzle.visible = true;
+    if (muzzle) muzzle.visible = !this.importedWeapon;
   }
 
   /** Reduce file size before decoding; position imported parts below/right of the reticle. */
@@ -176,7 +177,7 @@ export class Viewmodel {
     // character rest pose, not a hand-on-weapon animation; never decode its
     // huge texture buffers only to show an unusable floating forearm.
     if (slot === "arm" && await armFileHasHangingPose(file))
-      throw new Error("Hush-style arm is in a rest pose and cannot grip the weapon. Showing the built-in positioned hands instead.");
+      throw new Error("This arm GLB is in a hanging rest pose, not a weapon-holding pose. The rifle will display without those unposed arms.");
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
     const source = await file.arrayBuffer();
     const data = compactGlb(source, slot, file.name);
@@ -199,7 +200,7 @@ export class Viewmodel {
           shoulder.getWorldPosition(new THREE.Vector3()).y -
           hand.getWorldPosition(new THREE.Vector3()).y > 0.40;
       });
-      if (restPose) throw new Error("The imported arm is in a hanging rest pose, not a rifle-holding pose. Using the built-in positioned hands.");
+      if (restPose) throw new Error("The arm is in a hanging rest pose and needs a rigged holding animation. It was hidden rather than shown disconnected.");
     }
     this.reduceTextureDetail(chosen);
     // Use a pivot rather than modifying imported skinned mesh/root transforms.
@@ -211,7 +212,12 @@ export class Viewmodel {
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     const maxSize = Math.max(size.x, size.y, size.z, 0.0001);
-    const factor = (slot === "arm" ? 0.37 : 0.68) / maxSize;
+    // Separate profile for the 224px settings preview and fullscreen play:
+    // one set of transforms cannot correctly frame both.
+    // Values were checked against the actual 3 supplied rifle meshes.
+    const factor = (slot === "weapon"
+      ? (this.o.preview ? 1.29 : 1.33)
+      : 0.37) / maxSize;
     normalized.scale.setScalar(factor);
     normalized.position.copy(center).multiplyScalar(-factor);
 
@@ -221,11 +227,16 @@ export class Viewmodel {
       placed.position.set(0.20, -0.28, -0.85);
       placed.rotation.z = -0.18;
     } else {
-      // The supplied rifles lie along X, with stock at +X and muzzle at -X.
-      // Turn their barrel toward the camera's -Z forward direction, keeping
-      // enough of the side visible for a natural FPS weapon perspective.
-      placed.position.set(0.05, -0.10, -0.47);
-      placed.rotation.set(0.04, size.x > size.z * 1.25 ? -1.03 : -0.15, -0.09);
+      // GLB axes: stock is at -X, barrel/muzzle at +X. Positive yaw puts
+      // the stock near the player's right and the barrel toward the reticle.
+      const longRifle = size.x > size.z * 1.25;
+      if (this.o.preview) {
+        placed.position.set(0.05, -0.10, -0.47);
+        placed.rotation.set(0.04, longRifle ? 2.39 : 0, -0.09);
+      } else {
+        placed.position.set(-0.04, 0.045, -0.46);
+        placed.rotation.set(0.04, longRifle ? 1.90 : 0, -0.09);
+      }
     }
     return placed;
   }
@@ -409,11 +420,11 @@ export class Viewmodel {
     gun.rotation.set(rp.pitch + (insp?.rx ?? 0), 0.07 + (insp?.ry ?? 0), insp?.rz ?? 0);
     if (this.o.preview) {
       if (this.importedWeapon) {
-        // Match the game view. The old rotating turntable turned long X-axis
-        // rifles broadside and made them look like they were floating sideways.
+        // Fixed, centered product preview; use an independently framed pose
+        // instead of shrinking the full-screen gun into a tiny corner.
         gun.rotation.y = 0.07;
-        gun.rotation.x += 0.045;
-        root.position.set(0.16 * handSign(this.o.hand), -0.13, -0.35);
+        gun.rotation.x += 0.11;
+        root.position.set(-0.287 * handSign(this.o.hand), 0.05, -0.188);
       } else {
         gun.rotation.y = Math.sin(this.time * 0.7) * 0.35;
         gun.rotation.x += 0.12;
