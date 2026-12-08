@@ -96,15 +96,75 @@ export function compactGlb(source:ArrayBuffer, slot:LocalModelSlot, filename:str
   }
   visitNode(chosen);
 
-  const allViews:Data[]=gltf.bufferViews??[];
-  let next=0;const segments:{from:number,size:number,to:number}[]=[];
-  for(const id of [...views].sort((a,b)=>a-b)){
-    const v=allViews[id],from=v?.byteOffset??0;
+  // Reindex every reachable JSON resource so no unused mesh references remain.
+  function prune(key:string,selected:Set<number>):Map<number,number> {
+    const before:Data[]=gltf[key]??[];
+    const ids=[...selected].sort((a,b)=>a-b);
+    const index=new Map(ids.map((id,newId)=>[id,newId]));
+    gltf[key]=ids.map(id=>{
+      if(!before[id])throw new Error(`Missing GLB ${key}[${id}]`);
+      return before[id];
+    });
+    return index;
+  }
+  const nodeIds=prune("nodes",nodes),meshIds=prune("meshes",meshes),skinIds=prune("skins",skins);
+  const accessorIds=prune("accessors",accessors),materialIds=prune("materials",materials);
+  const textureIds=prune("textures",textures),imageIds=prune("images",images),viewIds=prune("bufferViews",views);
+  const ref=(mapping:Map<number,number>,old:number):number=>{
+    const value=mapping.get(old);
+    if(value===undefined)throw new Error(`Missing GLB linked resource ${old}`);
+    return value;
+  };
+  gltf.scenes=[{nodes:[ref(nodeIds,chosen)]}];
+  for(const n of gltf.nodes) {
+    if(n.children)n.children=n.children.map((id:number)=>ref(nodeIds,id));
+    if(typeof n.mesh==="number")n.mesh=ref(meshIds,n.mesh);
+    if(typeof n.skin==="number")n.skin=ref(skinIds,n.skin);
+  }
+  for(const skin of gltf.skins) {
+    skin.joints=(skin.joints??[]).map((id:number)=>ref(nodeIds,id));
+    if(typeof skin.skeleton==="number")skin.skeleton=ref(nodeIds,skin.skeleton);
+    if(typeof skin.inverseBindMatrices==="number")skin.inverseBindMatrices=ref(accessorIds,skin.inverseBindMatrices);
+  }
+  for(const m of gltf.meshes)for(const p of m.primitives??[]){
+    if(typeof p.indices==="number")p.indices=ref(accessorIds,p.indices);
+    if(typeof p.material==="number")p.material=ref(materialIds,p.material);
+    for(const [key,id] of Object.entries(p.attributes??{}))if(typeof id==="number")p.attributes[key]=ref(accessorIds,id);
+    for(const morph of p.targets??[])for(const [key,id] of Object.entries(morph))if(typeof id==="number")morph[key]=ref(accessorIds,id);
+    const draco=p.extensions?.KHR_draco_mesh_compression;
+    if(typeof draco?.bufferView==="number")draco.bufferView=ref(viewIds,draco.bufferView);
+  }
+  for(const a of gltf.accessors){
+    if(typeof a.bufferView==="number")a.bufferView=ref(viewIds,a.bufferView);
+    if(typeof a.sparse?.indices?.bufferView==="number")a.sparse.indices.bufferView=ref(viewIds,a.sparse.indices.bufferView);
+    if(typeof a.sparse?.values?.bufferView==="number")a.sparse.values.bufferView=ref(viewIds,a.sparse.values.bufferView);
+  }
+  function patchTextures(value:unknown):void {
+    if(!value||typeof value!=="object")return;
+    if(Array.isArray(value)){for(const v of value)patchTextures(v);return;}
+    for(const [key,v] of Object.entries(value)){
+      if(key.toLowerCase().includes("texture")&&v&&typeof v==="object"&&typeof (v as Data).index==="number")
+        (v as Data).index=ref(textureIds,(v as Data).index);
+      patchTextures(v);
+    }
+  }
+  for(const m of gltf.materials)patchTextures(m);
+  for(const t of gltf.textures){
+    if(typeof t.source==="number")t.source=ref(imageIds,t.source);
+    if(typeof t.extensions?.KHR_texture_basisu?.source==="number")
+      t.extensions.KHR_texture_basisu.source=ref(imageIds,t.extensions.KHR_texture_basisu.source);
+  }
+  for(const im of gltf.images)if(typeof im.bufferView==="number")im.bufferView=ref(viewIds,im.bufferView);
+
+  const allViews:Data[]=gltf.bufferViews;
+  let next=0;
+  const segments:{from:number,size:number,to:number}[]=[];
+  for(const oldId of [...views].sort((a,b)=>a-b)){
+    const v=allViews[ref(viewIds,oldId)],from=v?.byteOffset??0;
     if(!v||v.buffer!==0||!Number.isSafeInteger(v.byteLength)||v.byteLength<0||from+v.byteLength>binSize)
       throw new Error("Invalid GLB buffer view.");
     next=pad(next);segments.push({from,size:v.byteLength,to:next});v.byteOffset=next;next+=v.byteLength;
   }
-  for(let i=0;i<allViews.length;i++)if(!views.has(i))allViews[i]={buffer:0,byteOffset:0,byteLength:0};
   gltf.buffers[0].byteLength=pad(next);
   const json=new TextEncoder().encode(JSON.stringify(gltf));
   const jsonPadded=pad(json.length),binPadded=pad(next);
