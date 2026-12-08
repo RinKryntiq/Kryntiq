@@ -154,8 +154,12 @@ function write<T>(key: string, v: T) {
   cache.set(key, v);
   try {
     localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* quota */
+  } catch (error) {
+    // A failed write must not masquerade as a saved session after refresh.
+    console.error("Could not save local data", key, error);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("kryntiq:storage-error", { detail: { key } }));
+    }
   }
   listeners.forEach((l) => l());
 }
