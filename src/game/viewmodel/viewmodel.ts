@@ -172,6 +172,7 @@ export class Viewmodel {
     const chosen = gltf.scene.children[0];
     if (!chosen) throw new Error("The GLB has no visible model.");
     chosen.removeFromParent();
+    this.reduceTextureDetail(chosen);
     // Use a pivot rather than modifying imported skinned mesh/root transforms.
     const normalized = new THREE.Group();
     normalized.add(chosen);
@@ -196,6 +197,39 @@ export class Viewmodel {
       placed.rotation.y = size.x > size.z * 1.25 ? -0.7 : -0.15;
     }
     return placed;
+  }
+
+  /** 2K import textures are costly on integrated GPUs. Limit to 1K without
+   * modifying the original files or changing their materials/skin design. */
+  private reduceTextureDetail(root: THREE.Object3D) {
+    const seen = new Set<THREE.Texture>();
+    const canvasCache = new Map<object, HTMLCanvasElement>();
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material) continue;
+        for (const value of Object.values(material)) {
+          if (!(value instanceof THREE.Texture) || seen.has(value)) continue;
+          seen.add(value);
+          const image = value.image as (CanvasImageSource & { width?: number; height?: number }) | undefined;
+          if (!image?.width || !image?.height || Math.max(image.width, image.height) <= 1024) continue;
+          let canvas = canvasCache.get(image);
+          if (!canvas) {
+            const ratio = 1024 / Math.max(image.width, image.height);
+            canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.width * ratio));
+            canvas.height = Math.max(1, Math.round(image.height * ratio));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) continue;
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            canvasCache.set(image, canvas);
+          }
+          value.image = canvas;
+          value.needsUpdate = true;
+        }
+      }
+    });
   }
 
   private disposeImported(root: THREE.Object3D) {
