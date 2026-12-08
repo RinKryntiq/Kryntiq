@@ -168,7 +168,17 @@ export class Viewmodel {
       left.visible = !this.importedWeapon && !this.importedArm;
       left.position.set(0, 0, 0);
     }
-    if (muzzle) muzzle.visible = !this.importedWeapon;
+    if (muzzle) {
+      // Keep the fire animation on the imported rifle's actual barrel tip,
+      // not at the original low-poly weapon's muzzle position.
+      muzzle.visible = true;
+      const model = this.localRoot?.children.find((child) => child.userData.muzzleLocal);
+      if (this.importedWeapon && model) {
+        muzzle.position.copy(model.userData.muzzleLocal as THREE.Vector3);
+      } else {
+        muzzle.position.set(0, 0.012, this.o.weapon === "long" ? -0.90 : -0.76);
+      }
+    }
   }
 
   /** Reduce file size before decoding; position imported parts below/right of the reticle. */
@@ -237,6 +247,13 @@ export class Viewmodel {
         placed.position.set(-0.04, 0.045, -0.46);
         placed.rotation.set(0.04, longRifle ? 1.90 : 0, -0.09);
       }
+      // Meshes were authored along +X. Compute barrel tip in the same local
+      // coordinate system as the recoil group, so muzzle flash follows it.
+      const tip = new THREE.Vector3(bounds.max.x, center.y, center.z)
+        .sub(center).multiplyScalar(factor)
+        .applyEuler(placed.rotation)
+        .add(placed.position);
+      placed.userData.muzzleLocal = tip;
     }
     return placed;
   }
