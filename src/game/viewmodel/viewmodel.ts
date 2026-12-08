@@ -6,6 +6,7 @@ import { applyHand, buildViewmodel, type ViewmodelParts } from "./model";
 import { getSkin, handSign, type Hand, type ViewmodelWeapon } from "./skins";
 import { selectedLocalModel, subscribeLocalModels, type LocalModelSlot } from "@/lib/local-models";
 import { compactGlb } from "./compact-glb";
+import { armFileHasHangingPose } from "./arm-pose";
 
 export interface ViewmodelState {
   yaw: number; // camera yaw/pitch in degrees
@@ -171,6 +172,11 @@ export class Viewmodel {
 
   /** Reduce file size before decoding; position imported parts below/right of the reticle. */
   private async readLocalModel(file: File, slot: LocalModelSlot): Promise<THREE.Object3D> {
+    // Check just the tiny JSON header first. The supplied Hush arm is a
+    // character rest pose, not a hand-on-weapon animation; never decode its
+    // huge texture buffers only to show an unusable floating forearm.
+    if (slot === "arm" && await armFileHasHangingPose(file))
+      throw new Error("Hush-style arm is in a rest pose and cannot grip the weapon. Showing the built-in positioned hands instead.");
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
     const source = await file.arrayBuffer();
     const data = compactGlb(source, slot, file.name);
