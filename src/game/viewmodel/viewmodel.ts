@@ -7,6 +7,7 @@ import { getSkin, handSign, type Hand, type ViewmodelWeapon } from "./skins";
 import { selectedLocalModel, subscribeLocalModels, type LocalModelSlot } from "@/lib/local-models";
 import { compactGlb } from "./compact-glb";
 import { armFileHasHangingPose } from "./arm-pose";
+import { fitImportedPreview } from "./imported-framing";
 
 export interface ViewmodelState {
   yaw: number; // camera yaw/pitch in degrees
@@ -73,6 +74,8 @@ export class Viewmodel {
   private lastRendered = 0;
   private importedWeapon = false;
   private importedArm = false;
+  private previewFrame = new THREE.Vector3(0, 0, -1.5);
+  private previewFrameDirty = true;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -142,6 +145,7 @@ export class Viewmodel {
     }
     this.localRoot = imported;
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
+    this.previewFrameDirty = true;
     this.parts.root.position.set(BASE.x * handSign(this.o.hand), BASE.y, BASE.z);
     this.parts.muzzle.add(this.flash, this.flashLight);
     applyHand(this.parts.root, this.o.hand, this.o.preview ? 1 : SCALE);
@@ -226,7 +230,7 @@ export class Viewmodel {
     // one set of transforms cannot correctly frame both.
     // Values were checked against the actual 3 supplied rifle meshes.
     const factor = (slot === "weapon"
-      ? (this.o.preview ? 1.29 : 1.33)
+      ? (this.o.preview ? 1 : 1.33)
       : 0.37) / maxSize;
     normalized.scale.setScalar(factor);
     normalized.position.copy(center).multiplyScalar(-factor);
@@ -241,8 +245,11 @@ export class Viewmodel {
       // the stock near the player's right and the barrel toward the reticle.
       const longRifle = size.x > size.z * 1.25;
       if (this.o.preview) {
-        placed.position.set(0.05, -0.10, -0.47);
-        placed.rotation.set(0.04, longRifle ? 2.39 : 0, -0.09);
+        // Never hardcode the preview distance: imported rifle stocks have
+        // different shapes and protrusions. fitImportedPreview() will frame
+        // the transformed mesh by its real bounding box.
+        placed.position.set(0, 0, 0);
+        placed.rotation.set(0.04, longRifle ? 2.42 : 0, -0.09);
       } else {
         placed.position.set(-0.04, 0.045, -0.46);
         placed.rotation.set(0.04, longRifle ? 1.90 : 0, -0.09);
@@ -310,6 +317,7 @@ export class Viewmodel {
     this.parts.gun.remove(this.localRoot);
     this.disposeImported(this.localRoot);
     this.localRoot = null;
+    this.previewFrameDirty = true;
     this.importedWeapon = false;
     this.importedArm = false;
     this.w = 0;
@@ -343,6 +351,7 @@ export class Viewmodel {
       for (const object of successful) if (object) root.add(object);
       this.parts.gun.add(root);
       this.localRoot = root.children.length ? root : null;
+      this.previewFrameDirty = true;
       this.applyLocalVisibility();
       this.w = 0; // Recalculate pixel density when changing imported models.
       const errors = loaded.flatMap((result) => result.status === "rejected"
@@ -395,6 +404,7 @@ export class Viewmodel {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.previewFrameDirty = true;
   }
 
   private tick = (now: number) => {
@@ -437,11 +447,27 @@ export class Viewmodel {
     gun.rotation.set(rp.pitch + (insp?.rx ?? 0), 0.07 + (insp?.ry ?? 0), insp?.rz ?? 0);
     if (this.o.preview) {
       if (this.importedWeapon) {
-        // Fixed, centered product preview; use an independently framed pose
-        // instead of shrinking the full-screen gun into a tiny corner.
+        // Preview: measure the real 3D gun extents after its yaw/handedness
+        // transform, then center and fit it within the visible canvas.
+        // We only recalculate after loading, resizing or rebuilding.
         gun.rotation.y = 0.07;
-        gun.rotation.x += 0.11;
-        root.position.set(-0.287 * handSign(this.o.hand), 0.05, -0.188);
+        gun.rotation.x = 0.11;
+        if (this.previewFrameDirty && this.localRoot?.children[0]) {
+          root.position.set(0, 0, 0);
+          root.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(this.localRoot.children[0]);
+          if (!bounds.isEmpty()) {
+            const fitted = fitImportedPreview(
+              { min: bounds.min.toArray() as [number, number, number],
+                max: bounds.max.toArray() as [number, number, number] },
+              this.camera.aspect,
+              this.camera.fov,
+            );
+            this.previewFrame.set(fitted.x, fitted.y, fitted.z);
+          }
+          this.previewFrameDirty = false;
+        }
+        root.position.copy(this.previewFrame);
       } else {
         gun.rotation.y = Math.sin(this.time * 0.7) * 0.35;
         gun.rotation.x += 0.12;
