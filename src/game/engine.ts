@@ -374,6 +374,13 @@ export class Engine {
   private shoot() {
     // Mouse events can arrive between frames: ray casts must use the latest view angles.
     this.basis();
+    // Approximate Vandal/Phantom cyclic rate in weapon-focused drills.
+    // Other aim drills remain uncapped so speed comparisons are not affected.
+    const gunplay = ["first-bullet", "burst-reset", "movement", "strafe-duel", "peek-duel"].includes(this.o.scenario.id);
+    if (gunplay) {
+      const secondsPerShot = this.o.settings.combat.weapon === "phantom" ? 1 / 11 : 1 / 9.75;
+      if (this.t - this.lastShotT < secondsPerShot) return;
+    }
     if (this.impl.beforeShot && this.impl.beforeShot(this)) return;
     const mv = this.o.settings.movement;
     const moving = !movementAccurate(this.speedNow, mv.maxSpeed, mv.accurateFraction);
