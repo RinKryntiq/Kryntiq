@@ -70,6 +70,8 @@ export class Viewmodel {
   private unsubscribeLocal: (() => void) | null = null;
   private disposed = false;
   private lastRendered = 0;
+  private importedWeapon = false;
+  private importedArm = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -152,12 +154,18 @@ export class Viewmodel {
   }
 
   private applyLocalVisibility() {
-    const weapon = !!selectedLocalModel("weapon");
-    const arm = !!selectedLocalModel("arm");
     const [body, right, left, muzzle] = this.parts.gun.children;
-    if (body) body.visible = !weapon;
-    if (right) right.visible = !arm;
-    if (left) left.visible = !arm;
+    if (body) body.visible = !this.importedWeapon;
+    if (right) {
+      right.visible = !this.importedArm;
+      // An imported rifle's receiver/grip sits further forward than the primitive's.
+      // Move the existing posed right glove to the pistol grip instead of leaving it detached.
+      right.position.set(this.importedWeapon ? 0.01 : 0, this.importedWeapon ? -0.055 : 0, this.importedWeapon ? -0.66 : 0);
+    }
+    if (left) {
+      left.visible = !this.importedArm;
+      left.position.set(this.importedWeapon ? 0.01 : 0, this.importedWeapon ? -0.08 : 0, this.importedWeapon ? -0.42 : 0);
+    }
     if (muzzle) muzzle.visible = true;
   }
 
@@ -172,6 +180,21 @@ export class Viewmodel {
     const chosen = gltf.scene.children[0];
     if (!chosen) throw new Error("The GLB has no visible model.");
     chosen.removeFromParent();
+    chosen.updateMatrixWorld(true);
+    if (slot === "arm") {
+      // Hush Arm and similar exported character rigs are in a hanging rest pose.
+      // They cannot grip a gun until skeletal posing is supplied: a static transform
+      // produces the long disconnected tube seen in the preview. Keep posed hands instead.
+      const shoulders = ["L_Shoulder", "R_Shoulder"].map((name) => chosen.getObjectByName(name));
+      const hands = ["L_Hand", "R_Hand"].map((name) => chosen.getObjectByName(name));
+      const restPose = shoulders.every((shoulder, i) => {
+        const hand = hands[i];
+        return shoulder && hand &&
+          shoulder.getWorldPosition(new THREE.Vector3()).y -
+          hand.getWorldPosition(new THREE.Vector3()).y > 0.40;
+      });
+      if (restPose) throw new Error("The imported arm is in a hanging rest pose, not a rifle-holding pose. Using the built-in positioned hands.");
+    }
     this.reduceTextureDetail(chosen);
     // Use a pivot rather than modifying imported skinned mesh/root transforms.
     const normalized = new THREE.Group();
@@ -192,9 +215,11 @@ export class Viewmodel {
       placed.position.set(0.20, -0.28, -0.85);
       placed.rotation.z = -0.18;
     } else {
-      placed.position.set(0.10, -0.13, -0.73);
-      // Imported Vandal assets often have their long axis on X rather than Z.
-      placed.rotation.y = size.x > size.z * 1.25 ? -0.7 : -0.15;
+      // The supplied rifles lie along X, with stock at +X and muzzle at -X.
+      // Turn their barrel toward the camera's -Z forward direction, keeping
+      // enough of the side visible for a natural FPS weapon perspective.
+      placed.position.set(0.05, -0.10, -0.47);
+      placed.rotation.set(0.04, size.x > size.z * 1.25 ? -1.26 : -0.15, -0.09);
     }
     return placed;
   }
@@ -251,6 +276,8 @@ export class Viewmodel {
     this.parts.gun.remove(this.localRoot);
     this.disposeImported(this.localRoot);
     this.localRoot = null;
+    this.importedWeapon = false;
+    this.importedArm = false;
     this.w = 0;
   }
 
@@ -260,34 +287,43 @@ export class Viewmodel {
     const arm = selectedLocalModel("arm");
     if (!weapon && !arm) {
       this.clearLocalModels();
-      this.parts.gun.children.forEach((child) => { child.visible = true; });
+      this.applyLocalVisibility();
       return;
     }
     window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Loading local GLB models…" }));
     try {
-      const loaded = await Promise.all([
+      // Fail independently: a non-posed arm must not hide or reject a working gun.
+      const loaded = await Promise.allSettled([
         weapon ? this.readLocalModel(weapon, "weapon") : Promise.resolve(null),
         arm ? this.readLocalModel(arm, "arm") : Promise.resolve(null),
       ]);
+      const successful = loaded.map((result) => result.status === "fulfilled" ? result.value : null);
       if (this.disposed || generation !== this.localGeneration) {
-        for (const object of loaded) if (object) this.disposeImported(object);
+        for (const object of successful) if (object) this.disposeImported(object);
         return;
       }
       this.clearLocalModels();
-      // Replace only the slots that have imports; keep originals as a fallback.
-      this.applyLocalVisibility();
+      this.importedWeapon = !!successful[0];
+      this.importedArm = !!successful[1];
       const root = new THREE.Group();
-      for (const object of loaded) if (object) root.add(object);
+      for (const object of successful) if (object) root.add(object);
       this.parts.gun.add(root);
-      this.localRoot = root;
-      this.w = 0; // Force lower pixel density when detailed imports are active.
-      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "Local GLB models loaded (optimized)." }));
+      this.localRoot = root.children.length ? root : null;
+      this.applyLocalVisibility();
+      this.w = 0; // Recalculate pixel density when changing imported models.
+      const errors = loaded.flatMap((result) => result.status === "rejected"
+        ? [result.reason instanceof Error ? result.reason.message : "Unable to load model."] : []);
+      if (errors.length) console.warn("Optional model import:", ...errors);
+      const message = errors.length
+        ? errors.join(" ") + (this.importedWeapon ? " Weapon model loaded." : "")
+        : "Local GLB models loaded in first-person view.";
+      window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: message }));
     } catch (error) {
       console.warn("Local GLB could not be loaded; keeping the original weapon.", error);
       window.dispatchEvent(new CustomEvent("kryntiq:model-status", { detail: "GLB could not be loaded; using the original model." }));
       if (generation === this.localGeneration && !this.disposed) {
         this.clearLocalModels();
-        this.parts.gun.children.forEach((child) => { child.visible = true; });
+        this.applyLocalVisibility();
       }
     }
   }
@@ -366,9 +402,17 @@ export class Viewmodel {
     gun.position.set(insp?.x ?? 0, rp.rise + (insp?.y ?? 0), rp.back + (insp?.z ?? 0));
     gun.rotation.set(rp.pitch + (insp?.rx ?? 0), 0.07 + (insp?.ry ?? 0), insp?.rz ?? 0);
     if (this.o.preview) {
-      gun.rotation.y = Math.sin(this.time * 0.7) * 0.75; // swing side to side so both flanks show
-      gun.rotation.x += 0.12;
-      root.position.set(0.02, 0.02, -0.72);
+      if (this.importedWeapon) {
+        // Match the game view. The old rotating turntable turned long X-axis
+        // rifles broadside and made them look like they were floating sideways.
+        gun.rotation.y = 0.07;
+        gun.rotation.x += 0.045;
+        root.position.set(0.16 * handSign(this.o.hand), -0.13, -0.65);
+      } else {
+        gun.rotation.y = Math.sin(this.time * 0.7) * 0.35;
+        gun.rotation.x += 0.12;
+        root.position.set(0.02, 0.02, -0.72);
+      }
     } else {
       root.position.set(
         BASE.x * handSign(this.o.hand) + this.sway.x + bob.x,
