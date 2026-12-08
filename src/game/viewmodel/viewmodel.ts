@@ -123,7 +123,7 @@ export class Viewmodel {
 
   private build() {
     if (this.parts) {
-      this.scene.remove(this.parts.root);
+      this.camera.remove(this.parts.root);
       this.parts.dispose();
     }
     this.parts = buildViewmodel(getSkin(this.o.skin), this.o.weapon);
