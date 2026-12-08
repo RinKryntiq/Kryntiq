@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BarChart3, Crosshair, Gauge, LayoutGrid, Library, ListOrdered, Settings, Target } from "lucide-react";
 
 import { useHistory, useSettings } from "@/lib/store";
@@ -104,6 +104,12 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const [settings] = useSettings();
   const history = useHistory();
+  const [storageFailure, setStorageFailure] = useState(false);
+  useEffect(() => {
+    const onFailure = () => setStorageFailure(true);
+    window.addEventListener("kryntiq:storage-error", onFailure);
+    return () => window.removeEventListener("kryntiq:storage-error", onFailure);
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <div className="desktop-notice"><p>Crosshair Lab works on desktop with a mouse.</p></div>
@@ -121,7 +127,13 @@ function RootComponent() {
             <div className="mt-4 text-xs text-muted-foreground">Saved on this device</div>
           </div>
         </aside>
-        <main className="app-main"><div className="page-content"><Outlet /></div></main>
+        <main className="app-main">
+          {storageFailure && <div role="alert" className="border-b border-destructive/40 bg-background px-6 py-3 text-sm text-destructive">
+            Browser storage is full or unavailable. Recent settings or sessions may not survive a refresh.
+            <button className="ml-3 underline" onClick={() => setStorageFailure(false)}>Dismiss</button>
+          </div>}
+          <div className="page-content"><Outlet /></div>
+        </main>
       </div>
     </QueryClientProvider>
   );
