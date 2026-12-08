@@ -134,7 +134,7 @@ function SettingsPage() {
                   <label className="min-w-0 flex-1 capitalize">{slot} <input className="mt-1 block w-full text-xs" type="file" accept=".glb,model/gltf-binary" onChange={(e) => chooseModel(slot, e.target.files?.[0] ?? null)} /></label>
                   {modelNames[slot] && <Button onClick={() => chooseModel(slot, null)}>Clear</Button>}
                 </div>)}
-                <p className="text-xs text-muted-foreground">Loads only in this browser session. Unposed character arms (like Hush Arm) use the built-in gripping hands until rigged for a rifle. Large files may slow down WebGL. Only use models you have permission to use; files are not uploaded.</p>
+                <p className="text-xs text-muted-foreground">Loads only in this browser session. Unposed arms (including Hush Arm) cannot grip a rifle; custom rifles display without arms until a compatible holding pose is available. Large files may slow down WebGL. Only use models you have permission to use; files are not uploaded.</p>
                 {modelStatus && <p role="status" className="text-xs text-muted-foreground">{modelStatus}</p>}
                 {modelError && <p role="alert" className="text-xs text-destructive">{modelError}</p>}
               </div>
